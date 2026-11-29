@@ -154,7 +154,13 @@ async def jamendo(**params):
     params.update(client_id=JAMENDO_ID, format="json", audioformat="mp32")
     async with httpx.AsyncClient(timeout=15) as client:
         r = await client.get("https://api.jamendo.com/v3.0/tracks/", params=params)
-    return r.json().get("results", [])
+    data = r.json()
+    hdr = data.get("headers") or {}
+    jamendo.last_error = hdr.get("error_message") if hdr.get("status") == "failed" else None
+    return data.get("results", [])
+
+
+jamendo.last_error = None
 
 
 def _yt_extract(query):
@@ -188,22 +194,32 @@ async def youtube_track(query):
 
 
 async def find_track(query):
-    """Gaana dhoondho. MUSIC_SOURCE wala pehle, na mile ya error aaye to doosra."""
+    """Gaana dhoondho. MUSIC_SOURCE wala pehle, na mile ya error aaye to doosra.
+    Return: (track ya None, wajah ki list)"""
     order = ["youtube", "jamendo"] if MUSIC_SOURCE != "jamendo" else ["jamendo", "youtube"]
+    errors = []
     for src in order:
+        track = None
+        label = "YouTube" if src == "youtube" else "Jamendo"
         try:
             if src == "youtube":
                 track = await youtube_track(query)
+                if not track:
+                    errors.append("YouTube: koi result nahi")
+            elif not JAMENDO_ID:
+                errors.append("Jamendo: JAMENDO_ID variable set nahi hai")
             else:
                 found = await jamendo(search=query, limit=1)
                 track = found[0] if found else None
-        except Exception:
+                if not track:
+                    errors.append("Jamendo: " + (jamendo.last_error or "koi result nahi"))
+        except Exception as e:
             print(f"{src} search fail hua:", flush=True)
             traceback.print_exc()
-            track = None
+            errors.append(f"{label}: {type(e).__name__}: {str(e)[:200]}")
         if track:
-            return track
-    return None
+            return track, errors
+    return None, errors
 
 
 def brand_row():
@@ -770,9 +786,12 @@ async def play_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     db.execute("INSERT INTO searches VALUES (?,?,?)", (uid, query, time.time()))
     db.commit()
     await ctx.bot.send_chat_action(chat_id, "typing")
-    track = await find_track(query)
+    track, errors = await find_track(query)
     if not track:
-        await update.message.reply_text("Kuch nahi mila. Doosra naam ya artist try karo.")
+        text = "Kuch nahi mila. Doosra naam ya artist try karo."
+        if update.effective_user.id == OWNER_ID and errors:
+            text += "\n\n🔧 Owner ke liye wajah:\n" + "\n".join(errors)
+        await update.message.reply_text(text)
         return
     await vc_enqueue(chat_id, ctx.bot, [track], update.effective_user.first_name)
 
