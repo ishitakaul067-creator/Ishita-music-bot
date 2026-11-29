@@ -1,6 +1,6 @@
 """
 Telegram Music Bot  (private chat + Group Voice Chat)
-- Free legal music from Jamendo (https://developer.jamendo.com)
+- Music: YouTube (yt-dlp) + free music from Jamendo (https://developer.jamendo.com)
 - Private chat: search, playlist, autoplay (audio files bhejta hai)
 - Group VC: /play, controls (play/pause/skip/stop), queue, playlist, trending
 - Hidden owner-only controls: /promo /setchannel /setowner /setgc /settings /stats
@@ -21,6 +21,7 @@ import time
 import traceback
 
 import httpx
+import yt_dlp
 from telegram import (
     BotCommand,
     BotCommandScopeChat,
@@ -43,6 +44,8 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 if not BOT_TOKEN:
     raise SystemExit("BOT_TOKEN variable Railway me add nahi hai!")
 JAMENDO_ID = os.getenv("JAMENDO_ID", "")
+# /play pehle kahan dhoondhe: "youtube" (default) ya "jamendo". Doosra backup rehta hai.
+MUSIC_SOURCE = os.getenv("MUSIC_SOURCE", "youtube").lower()
 OWNER_ID = int(os.getenv("OWNER_ID") or "8986750244")  # tera numeric Telegram ID
 
 # --- Group VC (assistant account) ---
@@ -152,6 +155,55 @@ async def jamendo(**params):
     return r.json().get("results", [])
 
 
+def _yt_extract(query):
+    """YouTube se gaana dhoondho (naam ya link) aur seedha audio stream URL lo."""
+    opts = {
+        "format": "bestaudio/best",
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+    }
+    target = query if query.startswith("http") else f"ytsearch1:{query}"
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(target, download=False)
+    if info and info.get("entries"):
+        info = next((e for e in info["entries"] if e), None)
+    if not info or not info.get("url"):
+        return None
+    return {
+        "id": f"yt_{info['id']}",
+        "name": info.get("title") or "Unknown",
+        "artist_name": info.get("uploader") or info.get("channel") or "YouTube",
+        "audio": info["url"],
+        "duration": info.get("duration") or 240,
+    }
+
+
+async def youtube_track(query):
+    loop = asyncio.get_running_loop()
+    return await asyncio.wait_for(loop.run_in_executor(None, _yt_extract, query), timeout=60)
+
+
+async def find_track(query):
+    """Gaana dhoondho. MUSIC_SOURCE wala pehle, na mile ya error aaye to doosra."""
+    order = ["youtube", "jamendo"] if MUSIC_SOURCE != "jamendo" else ["jamendo", "youtube"]
+    for src in order:
+        try:
+            if src == "youtube":
+                track = await youtube_track(query)
+            else:
+                found = await jamendo(search=query, limit=1)
+                track = found[0] if found else None
+        except Exception:
+            print(f"{src} search fail hua:", flush=True)
+            traceback.print_exc()
+            track = None
+        if track:
+            return track
+    return None
+
+
 def brand_row():
     return [
         InlineKeyboardButton("👤 Owner", url=f"https://t.me/{get_setting('owner_username')}"),
@@ -208,7 +260,7 @@ def welcome_text(first_name, bot_name):
         "<i>tumhare group ka pyaara sa DJ ✨</i>\n\n"
         "<blockquote><b>🎧 Mere saath kya milega?</b>\n"
         "🎶 Voice chat mein dil khush kar dene wale gaane\n"
-        "🆓 Bilkul free aur legal music\n"
+        "🆓 Bilkul free music\n"
         "🌈 Tumhari pasand ke hisab se autoplay</blockquote>\n"
         "<blockquote><b>🎛 Tumhare control mein</b>\n"
         "⏯ Pause • Resume • Skip • Stop\n"
@@ -338,6 +390,9 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     await q.answer()
     if action == "play":
+        if value.startswith("yt_"):
+            await ctx.bot.send_message(chat_id, "Ye gaana sirf group VC mein chalta hai. Group mein /play use karo.")
+            return
         tracks = await jamendo(id=value)
         if tracks:
             await send_track(chat_id, ctx, tracks[0])
@@ -434,7 +489,14 @@ async def on_my_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # ---------- GROUP VOICE CHAT ----------
 async def playlist_tracks(user_id):
     rows = db.execute("SELECT track_id FROM playlist WHERE user_id=? LIMIT 20", (user_id,)).fetchall()
-    found = await asyncio.gather(*[jamendo(id=r[0]) for r in rows], return_exceptions=True)
+
+    async def one(tid):
+        if tid.startswith("yt_"):
+            t = await youtube_track(f"https://www.youtube.com/watch?v={tid[3:]}")
+            return [t] if t else []
+        return await jamendo(id=tid)
+
+    found = await asyncio.gather(*[one(r[0]) for r in rows], return_exceptions=True)
     return [f[0] for f in found if isinstance(f, list) and f]
 
 
@@ -645,11 +707,12 @@ async def play_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     db.execute("INSERT INTO searches VALUES (?,?,?)", (uid, query, time.time()))
     db.commit()
-    results = await jamendo(search=query, limit=1)
-    if not results:
+    await ctx.bot.send_chat_action(chat_id, "typing")
+    track = await find_track(query)
+    if not track:
         await update.message.reply_text("Kuch nahi mila. Doosra naam ya artist try karo.")
         return
-    await vc_enqueue(chat_id, ctx.bot, [results[0]], update.effective_user.first_name)
+    await vc_enqueue(chat_id, ctx.bot, [track], update.effective_user.first_name)
 
 
 async def vc_control_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
