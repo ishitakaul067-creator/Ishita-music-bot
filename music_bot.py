@@ -83,6 +83,8 @@ db.executescript(
 assistant = None
 calls = None
 MediaStream = None
+assistant_id = None  # assistant account ka user id (run() mein set hota hai)
+assistant_in = set()  # jin groups mein assistant pakka maujood hai
 vc_state = {}  # chat_id -> {queue, now, who, dur, started, elapsed, paused, timer, gen, msg_id}
 
 
@@ -309,10 +311,9 @@ HELP_TEXT = (
     "/clearplaylist - playlist saaf\n"
     "/clearhistory - search history delete</blockquote>\n\n"
     "<b>Group mein kaise chalayein:</b>\n"
-    "1) ➕ Add Me To Your Group, bot ko admin banao\n"
-    "2) Assistant account ko group mein add karo\n"
-    "3) Group mein VC start karo\n"
-    "4) /play likho 🎶"
+    "1) ➕ Add Me To Your Group, bot ko admin banao (Invite Users permission ke saath)\n"
+    "2) Group mein VC start karo\n"
+    "3) /play likho 🎶 (assistant khud join ho jayega)"
 )
 
 
@@ -569,16 +570,77 @@ def schedule(chat_id, bot, seconds):
     st["timer"] = asyncio.create_task(_timer(chat_id, bot, st["gen"], seconds))
 
 
+class AssistantError(Exception):
+    """Assistant ko group mein bulane mein dikkat (message seedha user ko dikhta hai)."""
+
+
+async def ensure_assistant(chat_id, bot, force=False):
+    """Assistant group mein na ho to bot invite link banata hai aur assistant use se join kar leta hai."""
+    if chat_id in assistant_in or not assistant_id:
+        return
+    if not force:
+        try:
+            m = await bot.get_chat_member(chat_id, assistant_id)
+        except Exception:
+            return  # bot ko pata nahi chala, seedha play try karte hain
+        if m.status in ("member", "administrator", "creator", "restricted"):
+            assistant_in.add(chat_id)
+            return
+
+    await bot.send_message(chat_id, "⏳ Assistant account group mein nahi tha, use bula raha hoon...")
+    try:
+        try:  # agar assistant ban tha to ban hata do
+            await bot.unban_chat_member(chat_id, assistant_id, only_if_banned=True)
+        except Exception:
+            pass
+        # nayi 1-use link (10 min), group ki purani invite link revoke nahi hoti
+        link = await bot.create_chat_invite_link(chat_id, member_limit=1, expire_date=int(time.time()) + 600)
+        invite_hash = link.invite_link.rstrip("/").rsplit("/", 1)[-1].lstrip("+")
+        from telethon.tl.functions.messages import ImportChatInviteRequest
+
+        try:
+            await assistant(ImportChatInviteRequest(invite_hash))
+        except Exception as e:
+            if type(e).__name__ != "UserAlreadyParticipantError":
+                raise
+        await asyncio.sleep(1)
+        await assistant.get_dialogs(limit=20)  # naya group assistant ke cache mein aa jaye
+        assistant_in.add(chat_id)
+    except Exception as e:
+        traceback.print_exc()
+        if type(e).__name__ == "InviteRequestSentError":
+            raise AssistantError("Assistant ki join request group mein gayi hai. Admin approve kare, phir /play likho.")
+        raise AssistantError(
+            f"Assistant ko group mein nahi la paya ({type(e).__name__}).\n\n"
+            "Mujhe admin banao aur 'Invite Users' permission do, ya assistant account ko khud group mein add karo."
+        )
+
+
+async def play_stream(chat_id, bot, url):
+    await ensure_assistant(chat_id, bot)
+    try:
+        await calls.play(chat_id, MediaStream(url))
+    except ValueError:
+        # assistant ko group ki pehchaan nahi (group mein nahi ya cache khaali): bula ke dobara try
+        await ensure_assistant(chat_id, bot, force=True)
+        await calls.play(chat_id, MediaStream(url))
+
+
 async def vc_play_track(chat_id, bot, track, who):
     st = vc_state[chat_id]
     try:
-        await calls.play(chat_id, MediaStream(track["audio"]))
+        await play_stream(chat_id, bot, track["audio"])
     except Exception as e:
-        await bot.send_message(
-            chat_id,
-            f"❌ VC mein play nahi ho paya ({type(e).__name__}).\n\n"
-            "Check karo: 1) group mein VC start hai? 2) assistant account group mein hai?",
-        )
+        traceback.print_exc()
+        assistant_in.discard(chat_id)
+        if isinstance(e, AssistantError):
+            text = f"❌ {e}"
+        else:
+            text = (
+                f"❌ VC mein play nahi ho paya ({type(e).__name__}: {str(e)[:150]}).\n\n"
+                "Check karo: 1) group mein VC start hai? 2) mujhe admin banaya hai (Invite Users permission ke saath)?"
+            )
+        await bot.send_message(chat_id, text)
         return False
     dur = int(float(track.get("duration") or 240))
     st.update(now=track, who=who, dur=dur, started=time.time(), elapsed=0, paused=False)
@@ -1055,7 +1117,7 @@ def build_app():
 
 
 async def run():
-    global assistant, calls, MediaStream, VC_ENABLED, VC_ERROR
+    global assistant, calls, MediaStream, VC_ENABLED, VC_ERROR, assistant_id
     app = build_app()
 
     if VC_ENABLED:
@@ -1081,6 +1143,11 @@ async def run():
         if VC_ENABLED:
             try:
                 await assistant.start()
+                assistant_id = (await assistant.get_me()).id
+                try:
+                    await assistant.get_dialogs()  # assistant ko apne groups ki entity cache karwao
+                except Exception:
+                    traceback.print_exc()
                 await calls.start()
                 print("VC ON: assistant account connect ho gaya.", flush=True)
             except Exception as e:
