@@ -1,6 +1,6 @@
 """
 Telegram Music Bot  (private chat + Group Voice Chat)
-- Music: YouTube (yt-dlp) + free music from Jamendo (https://developer.jamendo.com)
+- Music: SoundCloud + YouTube (yt-dlp) + free music from Jamendo (https://developer.jamendo.com)
 - Private chat: search, playlist, autoplay (audio files bhejta hai)
 - Group VC: /play, controls (play/pause/skip/stop), queue, playlist, trending
 - Hidden owner-only controls: /promo /setchannel /setowner /setgc /settings /stats
@@ -44,8 +44,11 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 if not BOT_TOKEN:
     raise SystemExit("BOT_TOKEN variable Railway me add nahi hai!")
 JAMENDO_ID = os.getenv("JAMENDO_ID", "")
-# /play pehle kahan dhoondhe: "youtube" (default) ya "jamendo". Doosra backup rehta hai.
-MUSIC_SOURCE = os.getenv("MUSIC_SOURCE", "youtube").lower()
+# /play kis order mein dhoondhe. Comma se alag karo, jaise: soundcloud,youtube,jamendo (default yahi)
+ALL_SOURCES = ["soundcloud", "youtube", "jamendo"]
+_pref = [x.strip() for x in os.getenv("MUSIC_SOURCE", "").lower().split(",")]
+SOURCE_ORDER = list(dict.fromkeys([x for x in _pref if x in ALL_SOURCES] + ALL_SOURCES))
+SOURCE_LABELS = {"soundcloud": "SoundCloud", "youtube": "YouTube", "jamendo": "Jamendo"}
 OWNER_ID = int(os.getenv("OWNER_ID") or "8986750244")  # tera numeric Telegram ID
 
 # --- Group VC (assistant account) ---
@@ -163,8 +166,8 @@ async def jamendo(**params):
 jamendo.last_error = None
 
 
-def _yt_extract(query):
-    """YouTube se gaana dhoondho (naam ya link) aur seedha audio stream URL lo."""
+def _ydl_extract(target, prefix):
+    """yt-dlp se gaana dhoondho aur seedha audio stream URL lo (YouTube ya SoundCloud)."""
     opts = {
         "format": "bestaudio/best",
         "noplaylist": True,
@@ -172,7 +175,6 @@ def _yt_extract(query):
         "no_warnings": True,
         "skip_download": True,
     }
-    target = query if query.startswith("http") else f"ytsearch1:{query}"
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(target, download=False)
     if info and info.get("entries"):
@@ -180,43 +182,58 @@ def _yt_extract(query):
     if not info or not info.get("url"):
         return None
     return {
-        "id": f"yt_{info['id']}",
+        "id": f"{prefix}_{info['id']}",
         "name": info.get("title") or "Unknown",
-        "artist_name": info.get("uploader") or info.get("channel") or "YouTube",
+        "artist_name": info.get("uploader") or info.get("channel") or "Unknown",
         "audio": info["url"],
         "duration": info.get("duration") or 240,
     }
 
 
-async def youtube_track(query):
+async def _run_ydl(target, prefix):
     loop = asyncio.get_running_loop()
-    return await asyncio.wait_for(loop.run_in_executor(None, _yt_extract, query), timeout=60)
+    return await asyncio.wait_for(loop.run_in_executor(None, _ydl_extract, target, prefix), timeout=60)
+
+
+async def youtube_track(query):
+    target = query if query.startswith("http") else f"ytsearch1:{query}"
+    return await _run_ydl(target, "yt")
+
+
+async def soundcloud_track(query):
+    return await _run_ydl(f"scsearch1:{query}", "sc")
 
 
 async def find_track(query):
-    """Gaana dhoondho. MUSIC_SOURCE wala pehle, na mile ya error aaye to doosra.
+    """Gaana dhoondho (SOURCE_ORDER ke hisab se, ek fail ho to agla).
     Return: (track ya None, wajah ki list)"""
-    order = ["youtube", "jamendo"] if MUSIC_SOURCE != "jamendo" else ["jamendo", "youtube"]
     errors = []
-    for src in order:
+    for src in SOURCE_ORDER:
         track = None
-        label = "YouTube" if src == "youtube" else "Jamendo"
+        label = SOURCE_LABELS[src]
         try:
-            if src == "youtube":
+            if src == "soundcloud":
+                track = await soundcloud_track(query)
+            elif src == "youtube":
                 track = await youtube_track(query)
-                if not track:
-                    errors.append("YouTube: koi result nahi")
             elif not JAMENDO_ID:
                 errors.append("Jamendo: JAMENDO_ID variable set nahi hai")
+                continue
             else:
                 found = await jamendo(search=query, limit=1)
                 track = found[0] if found else None
-                if not track:
-                    errors.append("Jamendo: " + (jamendo.last_error or "koi result nahi"))
+                if not track and jamendo.last_error:
+                    errors.append(f"Jamendo: {jamendo.last_error}")
+                    continue
+            if not track:
+                errors.append(f"{label}: koi result nahi")
         except Exception as e:
             print(f"{src} search fail hua:", flush=True)
             traceback.print_exc()
-            errors.append(f"{label}: {type(e).__name__}: {str(e)[:200]}")
+            msg = str(e)
+            if "Sign in to confirm" in msg:
+                msg = "YouTube ne bot check laga diya (Railway ka IP block)"
+            errors.append(f"{label}: {type(e).__name__}: {msg[:160]}")
         if track:
             return track, errors
     return None, errors
@@ -407,7 +424,7 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     await q.answer()
     if action == "play":
-        if value.startswith("yt_"):
+        if value.startswith(("yt_", "sc_")):
             await ctx.bot.send_message(chat_id, "Ye gaana sirf group VC mein chalta hai. Group mein /play use karo.")
             return
         tracks = await jamendo(id=value)
@@ -505,15 +522,18 @@ async def on_my_chat_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ---------- GROUP VOICE CHAT ----------
 async def playlist_tracks(user_id):
-    rows = db.execute("SELECT track_id FROM playlist WHERE user_id=? LIMIT 20", (user_id,)).fetchall()
+    rows = db.execute("SELECT track_id, name, artist FROM playlist WHERE user_id=? LIMIT 20", (user_id,)).fetchall()
 
-    async def one(tid):
+    async def one(tid, name, artist):
         if tid.startswith("yt_"):
             t = await youtube_track(f"https://www.youtube.com/watch?v={tid[3:]}")
             return [t] if t else []
+        if tid.startswith("sc_"):
+            t = await soundcloud_track(f"{name} {artist}")
+            return [t] if t else []
         return await jamendo(id=tid)
 
-    found = await asyncio.gather(*[one(r[0]) for r in rows], return_exceptions=True)
+    found = await asyncio.gather(*[one(*r) for r in rows], return_exceptions=True)
     return [f[0] for f in found if isinstance(f, list) and f]
 
 
