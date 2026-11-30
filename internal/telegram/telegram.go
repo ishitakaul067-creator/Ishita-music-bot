@@ -564,3 +564,17 @@ type CallbackQuery struct {
 	Message *Message `json:"message"`
 	Data    string   `json:"data"`
 }
+
+// ForwardMessageWithResult forwards a message and returns its new message ID.
+func (c *Client) ForwardMessageWithResult(toChatID, fromChatID int64, messageID int) (*SentMessage, error) {
+	var out SentMessage
+	err := c.call("forwardMessage", map[string]any{
+		"chat_id":      toChatID,
+		"from_chat_id": fromChatID,
+		"message_id":   messageID,
+	}, &out)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
