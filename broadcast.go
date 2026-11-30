@@ -1,3 +1,4 @@
+
 package main
 
 import (
@@ -9,18 +10,15 @@ import (
 
 	"go.mongodb.org/mongo-driver/bson"
 
+	"github.com/ishitakaul07-exe/Ishita-music/internal/store"
 	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
 )
 
-// broadcastState is a direct port of main-music-rx's _broadcast_state: one
-// broadcast runs at a time, sent with a small delay between each chat to
-// stay under Telegram's flood limits, checkpointed periodically so a crash
-// loses at most a handful of chats' progress.
 type broadcastState struct {
 	mu         sync.Mutex
 	active     bool
 	remaining  []int64
-	kind       string // "text" or "copy"
+	kind       string
 	fromChatID int64
 	messageID  int
 	text       string
@@ -29,6 +27,7 @@ type broadcastState struct {
 	failed     int
 	startedBy  int64
 	cancelCh   chan struct{}
+	campaignID string
 }
 
 func newBroadcastState() *broadcastState {
@@ -36,15 +35,20 @@ func newBroadcastState() *broadcastState {
 }
 
 func (a *App) cmdBroadcast(m *telegram.Message, args string) {
-	if m.From == nil || m.From.ID != a.ownerID {
+	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
 		return
 	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil)
+		return
+	}
+
 	b := a.broadcast
 	b.mu.Lock()
 	if b.active {
 		remaining := len(b.remaining)
 		b.mu.Unlock()
-		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⚠️ A broadcast is already running (%d remaining). Use /bcancel to stop it first.", remaining), nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⚠️ A broadcast is already running (%d remaining). Use /bcancel to stop it.", remaining), nil)
 		return
 	}
 	b.mu.Unlock()
@@ -52,6 +56,7 @@ func (a *App) cmdBroadcast(m *telegram.Message, args string) {
 	var kind, text string
 	var fromChatID int64
 	var messageID int
+
 	args = strings.TrimSpace(args)
 	if m.ReplyToMessage != nil {
 		kind = "copy"
@@ -61,24 +66,30 @@ func (a *App) cmdBroadcast(m *telegram.Message, args string) {
 		kind = "text"
 		text = args
 	} else {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Usage: reply to a message with /broadcast, or /broadcast <text>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Reply to a message with /broadcast, or use /broadcast <text>.", nil)
 		return
 	}
 
-	if a.db == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 No database connection, so no broadcast. Try again shortly.", nil)
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	chatIDs, err := a.db.ListBroadcastChats(ctx)
 	cancel()
 	if err != nil {
 		a.log.Error("broadcast chat list failed", "err", err)
-		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't load the chat list. Check the logs for what went wrong.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't load the chat list. Check the logs.", nil)
 		return
 	}
 	if len(chatIDs) == 0 {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "📭 No chats on file to broadcast to yet.", nil)
+		return
+	}
+
+	campaignID := fmt.Sprintf("%d", time.Now().UnixNano())
+	ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+	err = a.db.BeginBroadcastCampaign(ctx, campaignID)
+	cancel()
+	if err != nil {
+		a.log.Error("begin broadcast campaign failed", "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't create the broadcast record.", nil)
 		return
 	}
 
@@ -94,6 +105,7 @@ func (a *App) cmdBroadcast(m *telegram.Message, args string) {
 	b.failed = 0
 	b.startedBy = m.From.ID
 	b.cancelCh = make(chan struct{})
+	b.campaignID = campaignID
 	b.mu.Unlock()
 
 	go a.broadcastWorker()
@@ -102,31 +114,52 @@ func (a *App) cmdBroadcast(m *telegram.Message, args string) {
 
 func (a *App) broadcastWorker() {
 	b := a.broadcast
+
 	for {
 		b.mu.Lock()
 		if len(b.remaining) == 0 {
 			b.mu.Unlock()
 			break
 		}
+
 		select {
 		case <-b.cancelCh:
 			b.mu.Unlock()
 			goto done
 		default:
 		}
+
 		chatID := b.remaining[0]
-		kind, fromChatID, messageID, text := b.kind, b.fromChatID, b.messageID, b.text
+		kind := b.kind
+		fromChatID := b.fromChatID
+		messageID := b.messageID
+		text := b.text
+		campaignID := b.campaignID
 		b.mu.Unlock()
 
+		var sentMessage *telegram.SentMessage
 		var err error
+
 		if kind == "copy" {
-			err = a.tg.ForwardMessage(chatID, fromChatID, messageID)
+			sentMessage, err = a.tg.ForwardMessageWithResult(chatID, fromChatID, messageID)
 		} else {
-			_, err = a.tg.SendMessage(chatID, text, nil)
+			sentMessage, err = a.tg.SendMessage(chatID, text, nil)
+		}
+
+		if err == nil && sentMessage != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			saveErr := a.db.SaveBroadcastMessage(ctx, campaignID, store.BroadcastMessageRef{
+				ChatID:    chatID,
+				MessageID: sentMessage.MessageID,
+			})
+			cancel()
+			if saveErr != nil {
+				a.log.Error("saving broadcast message failed", "chat_id", chatID, "err", saveErr)
+			}
 		}
 
 		b.mu.Lock()
-		if err != nil {
+		if err != nil || sentMessage == nil {
 			b.failed++
 			if a.db != nil {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -136,11 +169,17 @@ func (a *App) broadcastWorker() {
 		} else {
 			b.sent++
 		}
+
 		b.remaining = b.remaining[1:]
 		checkpoint := (b.sent+b.failed)%25 == 0
 		state := bson.M{
-			"active": b.active, "remaining": b.remaining, "kind": b.kind,
-			"total": b.total, "sent": b.sent, "failed": b.failed, "started_by": b.startedBy,
+			"active": b.active,
+			"remaining": b.remaining,
+			"kind": b.kind,
+			"total": b.total,
+			"sent": b.sent,
+			"failed": b.failed,
+			"started_by": b.startedBy,
 		}
 		b.mu.Unlock()
 
@@ -152,10 +191,14 @@ func (a *App) broadcastWorker() {
 
 		time.Sleep(350 * time.Millisecond)
 	}
+
 done:
 	b.mu.Lock()
 	b.active = false
-	sent, total, failed, startedBy := b.sent, b.total, b.failed, b.startedBy
+	sent := b.sent
+	total := b.total
+	failed := b.failed
+	startedBy := b.startedBy
 	b.mu.Unlock()
 
 	if a.db != nil {
@@ -163,28 +206,43 @@ done:
 		_ = a.db.ClearBroadcastState(ctx)
 		cancel()
 	}
-	_, _ = a.tg.SendMessage(startedBy, fmt.Sprintf("✅ Broadcast finished.\nSent: %d/%d\nFailed (removed from list): %d", sent, total, failed), nil)
+
+	_, _ = a.tg.SendMessage(startedBy, fmt.Sprintf(
+		"✅ Broadcast finished.\nSent: %d/%d\nFailed: %d",
+		sent, total, failed,
+	), nil)
 }
 
 func (a *App) cmdBroadcastStatus(m *telegram.Message) {
-	if m.From == nil || m.From.ID != a.ownerID {
+	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
 		return
 	}
+
 	b := a.broadcast
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	if !b.active {
+	active := b.active
+	sent := b.sent
+	failed := b.failed
+	remaining := len(b.remaining)
+	total := b.total
+	b.mu.Unlock()
+
+	if !active {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "ℹ️ No broadcast currently running.", nil)
 		return
 	}
-	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("📣 <b>Broadcast in progress</b>\nSent: %d | Failed: %d | Remaining: %d | Total: %d",
-		b.sent, b.failed, len(b.remaining), b.total), nil)
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf(
+		"📣 <b>Broadcast in progress</b>\nSent: %d | Failed: %d | Remaining: %d | Total: %d",
+		sent, failed, remaining, total,
+	), nil)
 }
 
 func (a *App) cmdBroadcastCancel(m *telegram.Message) {
-	if m.From == nil || m.From.ID != a.ownerID {
+	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
 		return
 	}
+
 	b := a.broadcast
 	b.mu.Lock()
 	if !b.active {
@@ -192,7 +250,93 @@ func (a *App) cmdBroadcastCancel(m *telegram.Message) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "ℹ️ No broadcast currently running.", nil)
 		return
 	}
-	close(b.cancelCh)
+
+	select {
+	case <-b.cancelCh:
+	default:
+		close(b.cancelCh)
+	}
 	b.mu.Unlock()
-	_, _ = a.tg.SendMessage(m.Chat.ID, "🛑 Broadcast cancelled.", nil)
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, "🛑 Broadcast cancellation requested.", nil)
+}
+
+func (a *App) cmdDBroadcast(m *telegram.Message) {
+	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil)
+		return
+	}
+
+	a.broadcast.mu.Lock()
+	active := a.broadcast.active
+	a.broadcast.mu.Unlock()
+	if active {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Stop the running broadcast first with /bcancel.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	messages, err := a.db.GetLastBroadcastMessages(ctx)
+	cancel()
+	if err != nil {
+		a.log.Error("loading broadcast messages failed", "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't load the last broadcast records.", nil)
+		return
+	}
+	if len(messages) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "📭 No saved broadcast messages found.", nil)
+		return
+	}
+
+	deleted := 0
+	failed := 0
+	for _, ref := range messages {
+		if err := a.tg.DeleteMessage(ref.ChatID, ref.MessageID); err != nil {
+			failed++
+		} else {
+			deleted++
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	if failed == 0 {
+		ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+		_ = a.db.ClearLastBroadcastCampaign(ctx)
+		cancel()
+	}
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf(
+		"🗑️ <b>Broadcast deletion finished</b>\nDeleted: %d\nFailed: %d",
+		deleted, failed,
+	), nil)
+}
+
+func (a *App) cmdSay(m *telegram.Message, args string) {
+	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+		return
+	}
+
+	parts := strings.SplitN(strings.TrimSpace(args), " ", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Usage: /say @username message", nil)
+		return
+	}
+
+	username := strings.TrimPrefix(parts[0], "@")
+	target, err := a.tg.GetChatByUsername(username)
+	if err != nil || target == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't find that user/chat. They may need to start the bot first.", nil)
+		return
+	}
+
+	_, err = a.tg.SendMessage(target.ID, strings.TrimSpace(parts[1]), nil)
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't send the message. The user may not have started the bot or may have blocked it.", nil)
+		return
+	}
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ Message sent.", nil)
 }
