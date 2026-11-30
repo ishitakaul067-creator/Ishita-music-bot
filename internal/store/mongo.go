@@ -28,37 +28,46 @@ func dbName() string {
 	return "ishitamusic"
 }
 
+
 type Store struct {
-	client         *mongo.Client
-	playlists      *mongo.Collection
-	broadcastChats *mongo.Collection
-	broadcastState *mongo.Collection
-	stateBackup    *mongo.Collection
-	queueBackups   *mongo.Collection
-	cloneBots      *mongo.Collection
+	client            *mongo.Client
+	playlists         *mongo.Collection
+	broadcastChats    *mongo.Collection
+	broadcastState    *mongo.Collection
+	broadcastMessages *mongo.Collection
+	stateBackup       *mongo.Collection
+	queueBackups      *mongo.Collection
+	cloneBots         *mongo.Collection
 }
+
 
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+
 	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
 	if err != nil {
 		return nil, err
 	}
+
 	if err := client.Ping(ctx, nil); err != nil {
 		return nil, err
 	}
+
 	db := client.Database(dbName())
+
 	return &Store{
-		client:         client,
-		playlists:      db.Collection("playlists"),
-		broadcastChats: db.Collection("broadcast"),
-		broadcastState: db.Collection("broadcast_state"),
-		stateBackup:    db.Collection("state_backup"),
-		queueBackups:   db.Collection("queue_backups"),
-		cloneBots:      db.Collection("clone_bots"),
+		client:            client,
+		playlists:         db.Collection("playlists"),
+		broadcastChats:    db.Collection("broadcast"),
+		broadcastState:    db.Collection("broadcast_state"),
+		broadcastMessages: db.Collection("broadcast_messages"),
+		stateBackup:       db.Collection("state_backup"),
+		queueBackups:      db.Collection("queue_backups"),
+		cloneBots:         db.Collection("clone_bots"),
 	}, nil
 }
+
 
 // --- Cloned bots ---
 
@@ -362,7 +371,59 @@ func (s *Store) LoadQueues(ctx context.Context) ([]SavedQueue, error) {
 
 // ClearQueues empties the backup, so a restored queue can't be restored a
 // second time if the bot restarts again before saving.
+
 func (s *Store) ClearQueues(ctx context.Context) error {
 	_, err := s.queueBackups.DeleteMany(ctx, bson.M{})
+	return err
+}
+
+// --- Last broadcast message tracking ---
+
+type BroadcastMessageRef struct {
+	ChatID    int64 `bson:"chat_id"`
+	MessageID int   `bson:"message_id"`
+}
+
+func (s *Store) BeginBroadcastCampaign(ctx context.Context, campaignID string) error {
+	_, err := s.broadcastMessages.ReplaceOne(
+		ctx,
+		bson.M{"_id": "last"},
+		bson.M{
+			"_id":         "last",
+			"campaign_id": campaignID,
+			"messages":    []BroadcastMessageRef{},
+			"started_at":  time.Now().Unix(),
+		},
+		options.Replace().SetUpsert(true),
+	)
+	return err
+}
+
+func (s *Store) SaveBroadcastMessage(ctx context.Context, campaignID string, ref BroadcastMessageRef) error {
+	_, err := s.broadcastMessages.UpdateOne(
+		ctx,
+		bson.M{"_id": "last", "campaign_id": campaignID},
+		bson.M{"$push": bson.M{"messages": ref}},
+	)
+	return err
+}
+
+func (s *Store) GetLastBroadcastMessages(ctx context.Context) ([]BroadcastMessageRef, error) {
+	var doc struct {
+		Messages []BroadcastMessageRef `bson:"messages"`
+	}
+
+	err := s.broadcastMessages.FindOne(ctx, bson.M{"_id": "last"}).Decode(&doc)
+	if err == mongo.ErrNoDocuments {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return doc.Messages, nil
+}
+
+func (s *Store) ClearLastBroadcastCampaign(ctx context.Context) error {
+	_, err := s.broadcastMessages.DeleteOne(ctx, bson.M{"_id": "last"})
 	return err
 }
