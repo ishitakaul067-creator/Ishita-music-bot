@@ -1,5 +1,0 @@
-python-telegram-bot==21.6
-httpx
-telethon
-py-tgcalls>=2.0
-yt-dlp[default]
