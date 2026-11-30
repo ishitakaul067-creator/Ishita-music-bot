@@ -1,0 +1,13 @@
+# Secrets. Never commit these.
+.env
+*.env
+!.env.example
+cookies*
+*.session
+*.session-journal
+
+# Build output
+bin/
+*.exe
+internal/core/vc/ntgcalls/lib/
+internal/core/vc/ntgcalls/include/
