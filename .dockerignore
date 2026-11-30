@@ -1,0 +1,6 @@
+.git
+.env
+*.md
+cookies*
+*.session
+bin/
