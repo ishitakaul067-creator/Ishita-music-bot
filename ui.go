@@ -223,39 +223,43 @@ func oneLineTitle(title string) string {
 // characters all over the home screen. HTML is the Bot API mode that
 // actually supports everything the original layout needs, so the visual
 // result matches while the markup differs. userLink is an HTML mention.
+
 func buildHomeScreen(userLink string) (string, telegram.InlineKeyboard) {
 	caption := fmt.Sprintf(
-		"👋 <b>Hello,</b> %s<b>!</b>\n\n"+
+		"👋 Hello, %s ♡\n\n"+
 			"✨ <b>%s</b> ✨\n"+
-			"<i>ʏᴏᴜʀ ɢʀᴏᴜᴘ's ᴘᴇʀsᴏɴᴀʟ ᴅᴊ</i>\n\n"+
-			"<blockquote>🎵 <b>Premium Audio</b>\n"+
-			"│ 🚀 24x7 non-stop playback\n"+
-			"│ 🔊 High-fidelity, no lag\n"+
-			"│ 📀 YouTube · Spotify · Apple · Resso\n"+
-			"│ 🤖 Smart auto-queue</blockquote>\n"+
-			"<blockquote expandable>🛡 <b>Group Tools</b>\n"+
-			"│ 🛠 Ban, kick, mute, pause, skip\n"+
-			"│ ✨ Personal playlists that follow you\n"+
-			"│ 🤖 Make your own copy with /clone\n"+
-			"│ 🎚 Smart load balancing across servers</blockquote>\n\n"+
-			"🤫 <tg-spoiler>Tip: try /play followed by any song name</tg-spoiler>\n"+
-			"👇 <i>Tap a button to start listening!</i>",
-		userLink, toBoldUnicode("WELCOME TO ISHITA MUSIC"),
+			"<i>♪ A little music for every moment ♪</i>\n\n"+
+			"<blockquote>🎧 <b>Premium Audio</b>\n"+
+			"│ 💫 24/7 seamless playback\n"+
+			"│ 🎶 YouTube · Spotify · Apple · Resso\n"+
+			"│ 🔊 High-quality audio streaming\n"+
+			"│ 🤖 Smart auto-queue\n"+
+			"│ ⏯ Pause · Resume · Skip · Stop</blockquote>\n\n"+
+			"<blockquote>🛡️ <b>Group Tools</b>\n"+
+			"│ 🔧 Ban · Kick · Mute · Unmute\n"+
+			"│ 🎵 Personal playlists\n"+
+			"│ ✨ Create your own bot with /clone\n"+
+			"│ 📊 Smart load balancing</blockquote>\n\n"+
+			"♡ Let the music make your moments better.\n\n"+
+			"💡 Tip: /play song name\n\n"+
+			"👇 Tap a button below to get started!",
+		htmlEscape(userLink), toBoldUnicode("WELCOME TO ISHITA MUSIC"),
 	)
 
 	kb := telegram.InlineKeyboard{
-	{{Text: "➕ " + toBoldUnicode("Add Me To Your Group"), URL: addToGroupURL, Style: telegram.StyleSuccess}},
-	{
-		{Text: "❓ " + toBoldUnicode("Commands & Help"), CallbackData: "show_help", Style: telegram.StylePrimary},
-		{Text: "💬 " + toBoldUnicode("Community"), URL: communityURL},
-	},
-	{
-		{Text: "🛟 " + toBoldUnicode("Support"), URL: supportURL},
-		{Text: "📢 " + toBoldUnicode("Updates"), URL: updatesURL},
-	},
+		{{Text: "➕ " + toBoldUnicode("Add Me To Your Group"), URL: addToGroupURL, Style: telegram.StyleSuccess}},
+		{
+			{Text: "❓ " + toBoldUnicode("Commands & Help"), CallbackData: "show_help", Style: telegram.StylePrimary},
+			{Text: "💬 " + toBoldUnicode("Community"), URL: communityURL},
+		},
+		{
+			{Text: "🛟 " + toBoldUnicode("Support"), URL: supportURL},
+			{Text: "📢 " + toBoldUnicode("Updates"), URL: updatesURL},
+		},
+	}
+	return caption, kb
 }
-return caption, kb
-}
+
 
 // randomTip mirrors random_tip: a tip line ~40% of the time, else "". Only
 // includes tips for features this rewrite actually has — the original's
