@@ -586,3 +586,17 @@ func (c *Client) ForwardMessageWithResult(toChatID, fromChatID int64, messageID 
 	}
 	return &out, nil
 }
+
+// CopyMessageWithResult copies a message without the forwarded-from header.
+func (c *Client) CopyMessageWithResult(toChatID, fromChatID int64, messageID int) (*SentMessage, error) {
+	var out SentMessage
+	err := c.call("copyMessage", map[string]any{
+		"chat_id":      toChatID,
+		"from_chat_id": fromChatID,
+		"message_id":   messageID,
+	}, &out)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
