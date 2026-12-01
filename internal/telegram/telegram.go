@@ -559,12 +559,23 @@ func (c *Client) GetMe() (*User, error) {
 
 
 // Update mirrors the subset of Telegram's Update object this bot handles.
+type CallbackQuery struct {
+	ID      string  `json:"id"`
+	From    *User   `json:"from"`
+	Message *Message `json:"message"`
+	Data    string  `json:"data"`
+}
 type Update struct {
 	UpdateID      int64          `json:"update_id"`
 	Message       *Message       `json:"message"`
 	CallbackQuery *CallbackQuery `json:"callback_query"`
 }
-
+type User struct {
+	ID        int64  `json:"id"`
+	IsBot     bool   `json:"is_bot"`
+	Username  string `json:"username"`
+	FirstName string `json:"first_name"`
+}
 type Chat struct {
 	ID       int64  `json:"id"`
 	Type     string `json:"type"`
