@@ -314,24 +314,36 @@ func (a *App) cmdDBroadcast(m *telegram.Message) {
 
 
 
+
 func (a *App) cmdSay(m *telegram.Message, args string) {
 	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil)
 		return
 	}
 
 	args = strings.TrimSpace(args)
 	parts := strings.Fields(args)
 
-	if len(parts) < 2 {
+	if len(parts) == 0 {
 		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"⚠️ Usage:\n/say UserID message\n/say @username message\n/say GroupID1,GroupID2 message", nil)
+			"⚠️ Usage:\n/say UserID message\n/say @username message\n\nFor photo/video: reply to the media with /say @username",
+			nil)
 		return
 	}
 
-	targetsRaw := strings.TrimSpace(parts[0])
+	targetsRaw := parts[0]
 	message := strings.TrimSpace(strings.TrimPrefix(args, targetsRaw))
-	if message == "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Message cannot be empty.", nil)
+
+	// Reply mode copies the replied message, including photo/video captions
+	// and their hidden links, without showing a forwarded-from header.
+	copyMode := m.ReplyToMessage != nil
+	if !copyMode && message == "" {
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"⚠️ Message cannot be empty. For media, reply to the photo/video with /say @username.",
+			nil)
 		return
 	}
 
@@ -350,16 +362,9 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 			continue
 		}
 
-		// Username lookup for a single username target.
 		if len(targets) != 1 {
 			_, _ = a.tg.SendMessage(m.Chat.ID,
 				"❌ Multiple targets must be numeric IDs separated by commas.", nil)
-			return
-		}
-
-		if a.db == nil {
-			_, _ = a.tg.SendMessage(m.Chat.ID,
-				"💾 Database connection is unavailable for username lookup.", nil)
 			return
 		}
 
@@ -383,16 +388,50 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 		return
 	}
 
+	campaignID := fmt.Sprintf("%d", time.Now().UnixNano())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	err := a.db.BeginSayCampaign(ctx, campaignID)
+	cancel()
+	if err != nil {
+		a.log.Error("begin say campaign failed", "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't create the /say tracking record.", nil)
+		return
+	}
+
 	sent := 0
 	failed := 0
+	untracked := 0
 
 	for _, targetID := range targetIDs {
-		_, err := a.tg.SendMessage(targetID, message, nil)
-		if err != nil {
+		var sentMessage *telegram.SentMessage
+
+		if copyMode {
+			sentMessage, err = a.tg.CopyMessageWithResult(
+				targetID,
+				m.Chat.ID,
+				m.ReplyToMessage.MessageID,
+			)
+		} else {
+			sentMessage, err = a.tg.SendMessage(targetID, message, nil)
+		}
+
+		if err != nil || sentMessage == nil {
 			failed++
 			a.log.Warn("say message failed", "target_id", targetID, "err", err)
 		} else {
 			sent++
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			saveErr := a.db.SaveSayMessage(ctx, campaignID, store.SayMessageRef{
+				ChatID:    targetID,
+				MessageID: sentMessage.MessageID,
+			})
+			cancel()
+
+			if saveErr != nil {
+				untracked++
+				a.log.Error("saving say message failed", "target_id", targetID, "err", saveErr)
+			}
 		}
 
 		if len(targetIDs) > 1 {
@@ -401,7 +440,60 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 	}
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf(
-		"📨 <b>Say finished</b>\nSent: %d\nFailed: %d\nTotal: %d",
-		sent, failed, len(targetIDs),
+		"📨 <b>Say finished</b>\nSent: %d\nFailed: %d\nTracking errors: %d\nTotal: %d",
+		sent, failed, untracked, len(targetIDs),
+	), nil)
+}
+
+func (a *App) cmdDSay(m *telegram.Message) {
+	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	messages, err := a.db.GetLastSayMessages(ctx)
+	cancel()
+	if err != nil {
+		a.log.Error("loading say messages failed", "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't load the last /say records.", nil)
+		return
+	}
+	if len(messages) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "📭 No saved /say messages found.", nil)
+		return
+	}
+
+	deleted := 0
+	failed := 0
+
+	for _, ref := range messages {
+		if err := a.tg.DeleteMessage(ref.ChatID, ref.MessageID); err != nil {
+			failed++
+			a.log.Warn("say message deletion failed",
+				"chat_id", ref.ChatID,
+				"message_id", ref.MessageID,
+				"err", err,
+			)
+		} else {
+			deleted++
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	if failed == 0 {
+		ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+		if err := a.db.ClearLastSayCampaign(ctx); err != nil {
+			a.log.Error("clearing say campaign failed", "err", err)
+		}
+		cancel()
+	}
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf(
+		"🗑️ <b>/say deletion finished</b>\nDeleted: %d\nFailed: %d",
+		deleted, failed,
 	), nil)
 }
