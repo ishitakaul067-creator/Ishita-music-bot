@@ -301,21 +301,26 @@ func (a *App) processUpdate(u telegram.Update) {
 	}()
 
 	switch {
-	case u.Message != nil:
-		a.clones.remember(u.Message.Chat.ID, a)
+case u.Message != nil:
+    a.clones.remember(u.Message.Chat.ID, a)
 
-		// Save private users in MongoDB for /say.
-		if !a.isClone && a.db != nil &&
-			u.Message.Chat.Type == "private" &&
-			u.Message.From != nil {
+    // Owner notifications: DM, bot mention, or reply to bot.
+    if !a.isClone {
+        a.notifyOwner(u.Message)
+    }
 
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			err := a.db.SaveKnownUser(
-				ctx,
-				u.Message.From.ID,
-				u.Message.Chat.ID,
-				u.Message.From.Username,
-			)
+    // Save private users in MongoDB for /say.
+    if !a.isClone && a.db != nil &&
+        u.Message.Chat.Type == "private" &&
+        u.Message.From != nil {
+
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        err := a.db.SaveKnownUser(
+            ctx,
+            u.Message.From.ID,
+            u.Message.Chat.ID,
+            u.Message.From.Username,
+        )
 			cancel()
 
 			if err != nil {
@@ -1106,3 +1111,107 @@ func htmlEscape(s string) string {
 	replacer := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 	return replacer.Replace(s)
 }
+// notifyOwner alerts the owner about private messages, bot mentions,
+// and replies to this bot in groups.
+func (a *App) notifyOwner(m *telegram.Message) {
+	if m == nil || m.From == nil || a.ownerID == 0 {
+		return
+	}
+	if m.From.IsBot || m.From.ID == a.ownerID {
+		return
+	}
+
+	isPrivate := m.Chat.Type == "private"
+	isGroup := m.Chat.Type == "group" || m.Chat.Type == "supergroup"
+
+	if !isPrivate && !isGroup {
+		return
+	}
+
+	content := strings.TrimSpace(m.Text)
+	if content == "" {
+		content = strings.TrimSpace(m.Caption)
+	}
+	if content == "" {
+		content = "(No text — media or other message)"
+	}
+
+	trigger := ""
+	if isPrivate {
+		trigger = "📩 <b>New Private Message!</b>"
+	} else {
+		mentioned := false
+		username := strings.ToLower(a.botUsername)
+
+		for _, e := range m.Entities {
+			if e.Type == "text_mention" && e.User != nil && e.User.ID == a.botID {
+				mentioned = true
+			}
+		}
+		for _, e := range m.CaptionEntities {
+			if e.Type == "text_mention" && e.User != nil && e.User.ID == a.botID {
+				mentioned = true
+			}
+		}
+
+		if username != "" {
+			mentioned = mentioned ||
+				strings.Contains(strings.ToLower(m.Text), "@"+username) ||
+				strings.Contains(strings.ToLower(m.Caption), "@"+username)
+		}
+
+		replied := m.ReplyToMessage != nil &&
+			m.ReplyToMessage.From != nil &&
+			m.ReplyToMessage.From.ID == a.botID
+
+		if mentioned {
+			trigger = "📣 <b>Bot Mentioned!</b>"
+		} else if replied {
+			trigger = "↩️ <b>Someone Replied to the Bot!</b>"
+		} else {
+			return
+		}
+	}
+
+	name := strings.TrimSpace(m.From.FirstName)
+	if name == "" {
+		name = "Unknown"
+	}
+
+	var b strings.Builder
+	b.WriteString(trigger)
+	b.WriteString("\n\n👤 <b>Name:</b> <a href=\"tg://user?id=")
+	fmt.Fprintf(&b, "%d\">%s</a>", m.From.ID, htmlEscape(name))
+
+	if m.From.Username != "" {
+		fmt.Fprintf(&b, "\n🔗 <b>Username:</b> @%s", htmlEscape(m.From.Username))
+	}
+
+	fmt.Fprintf(&b, "\n🆔 <b>User ID:</b> <code>%d</code>", m.From.ID)
+
+	if isGroup {
+		groupName := m.Chat.Title
+		if groupName == "" {
+			groupName = "Unknown group"
+		}
+
+		b.WriteString("\n\n📍 <b>Group:</b> ")
+		b.WriteString(htmlEscape(groupName))
+
+		if m.Chat.Username != "" {
+			fmt.Fprintf(&b, "\n🔗 <b>Group link:</b> https://t.me/%s",
+				htmlEscape(m.Chat.Username))
+		}
+	}
+
+	b.WriteString("\n\n💬 <b>Message:</b>\n")
+	b.WriteString("<blockquote>")
+	b.WriteString(htmlEscape(content))
+	b.WriteString("</blockquote>")
+
+	_, err := a.tg.SendMessage(a.ownerID, b.String(), nil)
+	if err != nil {
+		a.log.Warn("owner notification failed", "err", err)
+	}
+}
+
