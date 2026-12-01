@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -315,13 +316,9 @@ func (a *App) cmdDBroadcast(m *telegram.Message) {
 }
 
 
+
 func (a *App) cmdSay(m *telegram.Message, args string) {
 	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
-		return
-	}
-
-	if a.db == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil)
 		return
 	}
 
@@ -329,32 +326,55 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 	parts := strings.Fields(args)
 
 	if len(parts) < 2 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Usage: /say @username message", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"⚠️ Usage:\n/say @username message\n/say UserID message", nil)
 		return
 	}
 
-	username := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(parts[0]), "@"))
+	target := strings.TrimSpace(parts[0])
 	message := strings.TrimSpace(strings.Join(parts[1:], " "))
 
-	if username == "" || message == "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Usage: /say @username message", nil)
+	if message == "" {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Message cannot be empty.", nil)
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	targetID, err := a.db.FindKnownUserByUsername(ctx, username)
-	cancel()
+	var targetID int64
 
-	if err != nil || targetID == 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ User not found in saved users. Ask them to open the bot and send /start first.", nil)
-		return
+	// Direct numeric Telegram User ID.
+	if id, err := strconv.ParseInt(target, 10, 64); err == nil && id != 0 {
+		targetID = id
+	} else {
+		// Resolve username from the saved users database.
+		if a.db == nil {
+			_, _ = a.tg.SendMessage(m.Chat.ID,
+				"💾 Database connection is unavailable for username lookup.", nil)
+			return
+		}
+
+		username := strings.ToLower(strings.TrimPrefix(target, "@"))
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		id, err := a.db.FindKnownUserByUsername(ctx, username)
+		cancel()
+
+		if err != nil || id == 0 {
+			_, _ = a.tg.SendMessage(m.Chat.ID,
+				"❌ User not found. Ask them to open the bot and send /start first.", nil)
+			return
+		}
+
+		targetID = id
 	}
 
-	_, err = a.tg.SendMessage(targetID, message, nil)
+	_, err := a.tg.SendMessage(targetID, message, nil)
 	if err != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't send the message. The user may have blocked the bot.", nil)
+		a.log.Warn("say message failed", "target_id", targetID, "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"❌ Couldn't send the message. The user may not have started the bot or may have blocked it.", nil)
 		return
 	}
 
-	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ Message sent successfully.", nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID,
+		fmt.Sprintf("✅ Message sent successfully to <code>%d</code>.", targetID), nil)
 }
