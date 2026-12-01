@@ -28,12 +28,12 @@ type Store struct {
 	broadcastChats    *mongo.Collection
 	broadcastState    *mongo.Collection
 	broadcastMessages *mongo.Collection
+	sayMessages       *mongo.Collection // NEW
 	stateBackup       *mongo.Collection
 	queueBackups      *mongo.Collection
 	cloneBots         *mongo.Collection
 	knownUsers        *mongo.Collection
 }
-
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -59,6 +59,7 @@ func Connect(uri string) (*Store, error) {
 		queueBackups:      db.Collection("queue_backups"),
 		cloneBots:         db.Collection("clone_bots"),
 		knownUsers:        db.Collection("known_users"),
+		sayMessages:       db.Collection("say_messages"),
 	}, nil
 }
 
@@ -444,3 +445,56 @@ func (s *Store) FindKnownUserByUsername(ctx context.Context, username string) (i
 	}
 	return doc.ChatID, nil
 }
+
+// --- Last /say message tracking ---
+
+type SayMessageRef struct {
+	ChatID    int64 `bson:"chat_id"`
+	MessageID int   `bson:"message_id"`
+}
+
+func (s *Store) BeginSayCampaign(ctx context.Context, campaignID string) error {
+	_, err := s.sayMessages.ReplaceOne(
+		ctx,
+		bson.M{"_id": "last"},
+		bson.M{
+			"_id":         "last",
+			"campaign_id": campaignID,
+			"messages":    []SayMessageRef{},
+			"started_at":  time.Now().Unix(),
+		},
+		options.Replace().SetUpsert(true),
+	)
+	return err
+}
+
+func (s *Store) SaveSayMessage(ctx context.Context, campaignID string, ref SayMessageRef) error {
+	_, err := s.sayMessages.UpdateOne(
+		ctx,
+		bson.M{"_id": "last", "campaign_id": campaignID},
+		bson.M{"$push": bson.M{"messages": ref}},
+	)
+	return err
+}
+
+func (s *Store) GetLastSayMessages(ctx context.Context) ([]SayMessageRef, error) {
+	var doc struct {
+		Messages []SayMessageRef `bson:"messages"`
+	}
+
+	err := s.sayMessages.FindOne(ctx, bson.M{"_id": "last"}).Decode(&doc)
+	if err == mongo.ErrNoDocuments {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return doc.Messages, nil
+}
+
+func (s *Store) ClearLastSayCampaign(ctx context.Context) error {
+	_, err := s.sayMessages.DeleteOne(ctx, bson.M{"_id": "last"})
+	return err
+}
+
+
