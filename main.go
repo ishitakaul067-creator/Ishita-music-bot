@@ -299,15 +299,39 @@ func (a *App) processUpdate(u telegram.Update) {
 			a.log.Error("panic handling update", "recover", rec)
 		}
 	}()
+
 	switch {
 	case u.Message != nil:
 		a.clones.remember(u.Message.Chat.ID, a)
-		// Clone chats stay out of the main bot's broadcast list: it isn't a
-		// member of them, so a broadcast would fail and prune them.
+
+		// Save private users in MongoDB for /say.
+		if !a.isClone && a.db != nil &&
+			u.Message.Chat.Type == "private" &&
+			u.Message.From != nil {
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			err := a.db.SaveKnownUser(
+				ctx,
+				u.Message.From.ID,
+				u.Message.Chat.ID,
+				u.Message.From.Username,
+			)
+			cancel()
+
+			if err != nil {
+				a.log.Debug("SaveKnownUser failed",
+					"user_id", u.Message.From.ID,
+					"err", err)
+			}
+		}
+
+		// Clone chats stay out of the main bot's broadcast list.
 		if !a.isClone {
 			a.registerBroadcastChat(u.Message.Chat)
 		}
+
 		a.handleMessage(u.Message)
+
 	case u.CallbackQuery != nil:
 		if u.CallbackQuery.Message != nil {
 			a.clones.remember(u.CallbackQuery.Message.Chat.ID, a)
