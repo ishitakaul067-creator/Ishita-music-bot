@@ -371,6 +371,9 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 func (a *App) handleMessage(m *telegram.Message) {
 	text := strings.TrimSpace(m.Text)
 	if text == "" {
+		text = strings.TrimSpace(m.Caption)
+	}
+	if text == "" {
 		return
 	}
 	fields := strings.Fields(text)
