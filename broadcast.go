@@ -24,6 +24,8 @@ type broadcastState struct {
 	fromChatID int64
 	messageID  int
 	text       string
+	fileID     string
+	entities   []telegram.MessageEntity
 	total      int
 	sent       int
 	failed     int
@@ -54,23 +56,65 @@ func (a *App) cmdBroadcast(m *telegram.Message, args string) {
 		return
 	}
 	b.mu.Unlock()
+    var kind, text, fileID string
+    var fromChatID int64
+    var messageID int
+    var entities []telegram.MessageEntity
 
-	var kind, text string
-	var fromChatID int64
-	var messageID int
+    args = strings.TrimSpace(args)
 
-	args = strings.TrimSpace(args)
-	if m.ReplyToMessage != nil {
-		kind = "copy"
-		fromChatID = m.Chat.ID
-		messageID = m.ReplyToMessage.MessageID
-	} else if args != "" {
-		kind = "text"
-		text = args
-	} else {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Reply to a message with /broadcast, or use /broadcast <text>.", nil)
+    mediaMode := len(m.Photo) > 0 || m.Video != nil
+
+    if mediaMode {
+	caption := m.Caption
+	entities = m.CaptionEntities
+
+	leading := len(caption) - len(strings.TrimLeft(caption, " \t\r\n"))
+	caption = caption[leading:]
+
+	commandEnd := strings.IndexAny(caption, " \t\r\n")
+	if commandEnd < 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Caption format: /broadcast your caption", nil)
 		return
 	}
+
+	command := strings.ToLower(caption[:commandEnd])
+	if command != "/broadcast" && !strings.HasPrefix(command, "/broadcast@") {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Media caption must start with /broadcast.", nil)
+		return
+	}
+
+	rest := caption[commandEnd:]
+	spaces := len(rest) - len(strings.TrimLeft(rest, " \t\r\n"))
+	text = strings.TrimLeft(rest, " \t\r\n")
+
+	removedBytes := leading + commandEnd + spaces
+	entities = shiftSayCaptionEntities(m.Caption, entities, removedBytes)
+
+	if len(m.Photo) > 0 {
+		kind = "photo"
+		fileID = m.Photo[len(m.Photo)-1].FileID
+	} else if m.Video != nil {
+		kind = "video"
+		fileID = m.Video.FileID
+	}
+
+} else if m.ReplyToMessage != nil {
+	kind = "copy"
+	fromChatID = m.Chat.ID
+	messageID = m.ReplyToMessage.MessageID
+
+} else if args != "" {
+	kind = "text"
+	text = args
+
+} else {
+	_, _ = a.tg.SendMessage(m.Chat.ID,
+		"⚠️ Reply to a message with /broadcast, use /broadcast text, or attach photo/video with caption /broadcast.",
+		nil)
+	return
+}
+
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	chatIDs, err := a.db.ListBroadcastChats(ctx)
@@ -101,8 +145,10 @@ func (a *App) cmdBroadcast(m *telegram.Message, args string) {
 	b.kind = kind
 	b.fromChatID = fromChatID
 	b.messageID = messageID
-	b.text = text
-	b.total = len(chatIDs)
+    b.text = text
+    b.fileID = fileID
+    b.entities = entities
+    b.total = len(chatIDs)
 	b.sent = 0
 	b.failed = 0
 	b.startedBy = m.From.ID
@@ -132,21 +178,31 @@ func (a *App) broadcastWorker() {
 		}
 
 		chatID := b.remaining[0]
-		kind := b.kind
-		fromChatID := b.fromChatID
-		messageID := b.messageID
-		text := b.text
-		campaignID := b.campaignID
-		b.mu.Unlock()
+        kind := b.kind
+        fromChatID := b.fromChatID
+        messageID := b.messageID
+        text := b.text
+        fileID := b.fileID
+        entities := append([]telegram.MessageEntity(nil), b.entities...)
+        campaignID := b.campaignID
+        b.mu.Unlock()
 
 		var sentMessage *telegram.SentMessage
 		var err error
 
-		if kind == "copy" {
-        sentMessage, err = a.tg.CopyMessageWithResult(chatID, fromChatID, messageID)
-        } else {
-        sentMessage, err = a.tg.SendMessage(chatID, text, nil)
-     }
+		switch kind {
+        case "copy":
+	       sentMessage, err = a.tg.CopyMessageWithResult(chatID, fromChatID, messageID)
+
+        case "photo":
+	       sentMessage, err = a.tg.SendPhotoFile(chatID, fileID, text, entities)
+
+        case "video":
+       	   sentMessage, err = a.tg.SendVideoFile(chatID, fileID, text, entities)
+
+        default:
+	       sentMessage, err = a.tg.SendMessage(chatID, text, nil)
+         }
 
 		if err == nil && sentMessage != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -591,3 +647,4 @@ func (a *App) cmdDSay(m *telegram.Message) {
 		deleted, failed,
 	), nil)
 }
+b
