@@ -280,6 +280,23 @@ func (c *Client) SendMessage(chatID int64, text string, kb InlineKeyboard) (*Sen
 	return &out, nil
 }
 
+func (c *Client) SendMessageEntities(chatID int64, text string, entities []MessageEntity) (*SentMessage, error) {
+	params := map[string]any{
+		"chat_id": chatID,
+		"text":    text,
+	}
+	if len(entities) > 0 {
+		params["entities"] = entities
+	}
+
+	var out SentMessage
+	if err := c.call("sendMessage", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+
 // SendAnimation sends a GIF/animation with an HTML caption — used for the
 // /start home screen. See buildHomeScreen's comment for why this is HTML
 // and not the Python original's Markdown.
