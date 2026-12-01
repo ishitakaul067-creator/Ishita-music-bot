@@ -79,7 +79,7 @@ func (a *App) rememberAdmin(key string, isAdmin bool, ttl time.Duration) {
 // requireControlAdminCmd gates a typed command, replying in the chat when
 // the sender isn't allowed.
 func (a *App) requireControlAdminCmd(m *telegram.Message) bool {
-	if a.mayControlPlayback(m.Chat.ID, m.From) {
+	if a.mayControlPlayback(cq.Message.Chat.ID, cq.From) {
 		return true
 	}
 	_, _ = a.tg.SendMessage(m.Chat.ID, controlDeniedText, nil)
