@@ -224,26 +224,27 @@ func oneLineTitle(title string) string {
 // actually supports everything the original layout needs, so the visual
 // result matches while the markup differs. userLink is an HTML mention.
 
+
 func buildHomeScreen(userLink string) (string, telegram.InlineKeyboard) {
 	caption := fmt.Sprintf(
-		"👋 Hello, %s ♡\n\n"+
+		"👋 Hey, %s ♡\n\n"+
 			"✨ <b>%s</b> ✨\n"+
-			"<i>♪ A little music for every moment ♪</i>\n\n"+
-			"<blockquote>🎧 <b>Premium Audio</b>\n"+
-			"│ 💫 24/7 seamless playback\n"+
+			"<i>♪ Your favourite songs, your favourite vibe ♪</i>\n\n"+
+			"<blockquote>🎧 <b>Music Experience</b>\n"+
+			"│ 💫 Smooth 24/7 playback\n"+
 			"│ 🎶 YouTube · Spotify · Apple · Resso\n"+
-			"│ 🔊 High-quality audio streaming\n"+
-			"│ 🤖 Smart auto-queue\n"+
-			"│ ⏯ Pause · Resume · Skip · Stop</blockquote>\n\n"+
-			"<blockquote>🛡️ <b>Group Tools</b>\n"+
+			"│ 🔊 Crystal-clear audio quality\n"+
+			"│ 🤖 Automatic music queue\n"+
+			"│ ⏯ Play · Pause · Resume · Skip</blockquote>\n\n"+
+			"<blockquote>🛡️ <b>Group Features</b>\n"+
 			"│ 🔧 Ban · Kick · Mute · Unmute\n"+
-			"│ 🎵 Personal playlists\n"+
-			"│ ✨ Create your own bot with /clone\n"+
-			"│ 📊 Smart load balancing</blockquote>\n\n"+
-			"♡ Let the music make your moments better.\n\n"+
-			"💡 Tip: /play song name\n\n"+
-			"👇 Tap a button below to get started!",
-		htmlEscape(userLink), toBoldUnicode("WELCOME TO ISHITA MUSIC"),
+			"│ 🎵 Save your personal playlists\n"+
+			"│ ✨ Get your own bot with /clone\n"+
+			"│ 📊 Intelligent load balancing</blockquote>\n\n"+
+			"♡ Good music makes everything better.\n\n"+
+			"💡 Quick start: /play song name\n\n"+
+			"👇 Pick a button below and enjoy!",
+		userLink, toBoldUnicode("WELCOME TO ISHITA MUSIC"),
 	)
 
 	kb := telegram.InlineKeyboard{
@@ -257,8 +258,10 @@ func buildHomeScreen(userLink string) (string, telegram.InlineKeyboard) {
 			{Text: "📢 " + toBoldUnicode("Updates"), URL: updatesURL},
 		},
 	}
+
 	return caption, kb
 }
+
 
 
 // randomTip mirrors random_tip: a tip line ~40% of the time, else "". Only
