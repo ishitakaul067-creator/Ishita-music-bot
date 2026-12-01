@@ -160,16 +160,12 @@ func (a *App) broadcastWorker() {
 		}
 
 		b.mu.Lock()
-		if err != nil || sentMessage == nil {
-			b.failed++
-			if a.db != nil {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				_ = a.db.RemoveBroadcastChat(ctx, chatID)
-				cancel()
-			}
-		} else {
-			b.sent++
-		}
+        if err != nil || sentMessage == nil {
+	    b.failed++
+	    a.log.Warn("broadcast delivery failed", "chat_id", chatID, "err", err)
+        } else {
+	    b.sent++
+        }
 
 		b.remaining = b.remaining[1:]
 		checkpoint := (b.sent+b.failed)%25 == 0
@@ -333,8 +329,7 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 	}
 
 	targetsRaw := strings.TrimSpace(parts[0])
-	message := strings.TrimSpace(strings.Join(parts[1:], " "))
-
+	message := strings.TrimSpace(strings.TrimPrefix(args, targetsRaw))
 	if message == "" {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Message cannot be empty.", nil)
 		return
