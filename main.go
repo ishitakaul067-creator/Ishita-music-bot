@@ -46,8 +46,10 @@ type App struct {
 	queue     *queue.Manager
 	db        *store.Store
 	log       *slog.Logger
-	ownerID   int64
-	startedAt time.Time
+	ownerID     int64
+    startedAt   time.Time
+    botID       int64
+    botUsername string
 
 	// Clone-bot support (see clone.go). isClone marks an App that speaks
 	// through a user-supplied token rather than the main one.
@@ -170,6 +172,8 @@ func main() {
 	}
 	addToGroupURL = "https://t.me/" + me.Username + "?startgroup=true"
 	app.router.SetBotID(strconv.FormatInt(me.ID, 10))
+	app.botID = me.ID
+    app.botUsername = me.Username
 	log.Info("bot identified", "username", me.Username)
 	app.assistants = newAssistantGuard(app.tg, app.router, log)
 	app.promo = newPromoter(app.tg)
