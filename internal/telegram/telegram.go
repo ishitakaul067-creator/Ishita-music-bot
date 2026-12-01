@@ -300,9 +300,8 @@ func (c *Client) SendAnimation(chatID int64, animationURL, caption string, kb In
 	return &out, nil
 }
 
-// SendPhoto sends a photo with an HTML caption — used for the now-playing
-// card when the song has a thumbnail, matching setup_player_ui's
-// send_photo-then-fallback-to-text behavior.
+
+// SendPhoto sends a photo with an HTML caption — used for the now-playing card.
 func (c *Client) SendPhoto(chatID int64, photoURL, caption string, kb InlineKeyboard) (*SentMessage, error) {
 	params := map[string]any{
 		"chat_id":    chatID,
@@ -320,6 +319,38 @@ func (c *Client) SendPhoto(chatID int64, photoURL, caption string, kb InlineKeyb
 	return &out, nil
 }
 
+// SendPhotoFile sends a photo using Telegram file_id.
+func (c *Client) SendPhotoFile(chatID int64, fileID, caption string, entities []MessageEntity) (*SentMessage, error) {
+	params := map[string]any{"chat_id": chatID, "photo": fileID}
+	if caption != "" {
+		params["caption"] = caption
+	}
+	if len(entities) > 0 {
+		params["caption_entities"] = entities
+	}
+	var out SentMessage
+	if err := c.call("sendPhoto", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SendVideoFile sends a video using Telegram file_id.
+func (c *Client) SendVideoFile(chatID int64, fileID, caption string, entities []MessageEntity) (*SentMessage, error) {
+	params := map[string]any{"chat_id": chatID, "video": fileID}
+	if caption != "" {
+		params["caption"] = caption
+	}
+	if len(entities) > 0 {
+		params["caption_entities"] = entities
+	}
+	var out SentMessage
+	if err := c.call("sendVideo", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) EditMessageText(chatID int64, messageID int, text string, kb InlineKeyboard) error {
 	params := map[string]any{
 		"chat_id":    chatID,
@@ -332,6 +363,7 @@ func (c *Client) EditMessageText(chatID int64, messageID int, text string, kb In
 	}
 	return c.call("editMessageText", params, nil)
 }
+
 
 // EditMessageReplyMarkup swaps just the inline keyboard on an existing
 // message, leaving its text/caption alone. Used to animate the player
@@ -525,12 +557,6 @@ func (c *Client) GetMe() (*User, error) {
 	return &out, nil
 }
 
-type User struct {
-	ID        int64  `json:"id"`
-	IsBot     bool   `json:"is_bot"`
-	Username  string `json:"username"`
-	FirstName string `json:"first_name"`
-}
 
 // Update mirrors the subset of Telegram's Update object this bot handles.
 type Update struct {
@@ -556,6 +582,9 @@ type Message struct {
 	Entities        []MessageEntity `json:"entities"`
 	CaptionEntities []MessageEntity `json:"caption_entities"`
 
+	Photo    []PhotoSize `json:"photo"`
+	Video    *Video      `json:"video"`
+
 	ReplyToMessage *Message `json:"reply_to_message"`
 }
 
@@ -563,15 +592,23 @@ type MessageEntity struct {
 	Type   string `json:"type"`
 	Offset int    `json:"offset"`
 	Length int    `json:"length"`
+	URL    string `json:"url,omitempty"`
 	User   *User  `json:"user,omitempty"`
 }
 
-type CallbackQuery struct {
-	ID      string   `json:"id"`
-	From    User     `json:"from"`
-	Message *Message `json:"message"`
-	Data    string   `json:"data"`
+type PhotoSize struct {
+	FileID string `json:"file_id"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
+
+type Video struct {
+	FileID   string `json:"file_id"`
+	Width    int    `json:"width"`
+	Height   int    `json:"height"`
+	Duration int    `json:"duration"`
+}
+
 
 // ForwardMessageWithResult forwards a message and returns its new message ID.
 func (c *Client) ForwardMessageWithResult(toChatID, fromChatID int64, messageID int) (*SentMessage, error) {
