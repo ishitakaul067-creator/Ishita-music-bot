@@ -398,13 +398,13 @@ func (a *App) handleMessage(m *telegram.Message) {
 
 	// Keep owner-only commands available on the main bot only.
 	if a.isClone {
-		switch cmd {
-		case "/broadcast", "/bstatus", "/bcancel",
-			"/dbroadcast", "/say",
-			"/prime", "/live", "/clones", "/resetclones":
-			return
-		}
-	}
+    switch cmd {
+    case "/broadcast", "/bstatus", "/bcancel",
+        "/dbroadcast", "/say", "/dsay",
+        "/prime", "/live", "/clones", "/resetclones":
+        return
+    }
+}
 
 	switch cmd {
 	case "/clone":
@@ -469,6 +469,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdDBroadcast(m)
 	case "/say":
 		a.cmdSay(m, args)
+	case "/dsay":
+        a.cmdDSay(m)
 	case "/live":
 		a.cmdLive(m)
 	}
