@@ -551,11 +551,19 @@ type Message struct {
 	Chat      Chat   `json:"chat"`
 	From      *User  `json:"from"`
 	Text      string `json:"text"`
-	// Caption is set instead of Text when the message carries media. It's
-	// how callback handlers tell an animation/photo card apart from a
-	// plain text message — the two need different edit methods.
-	Caption        string   `json:"caption"`
+	Caption   string `json:"caption"`
+
+	Entities        []MessageEntity `json:"entities"`
+	CaptionEntities []MessageEntity `json:"caption_entities"`
+
 	ReplyToMessage *Message `json:"reply_to_message"`
+}
+
+type MessageEntity struct {
+	Type   string `json:"type"`
+	Offset int    `json:"offset"`
+	Length int    `json:"length"`
+	User   *User  `json:"user,omitempty"`
 }
 
 type CallbackQuery struct {
