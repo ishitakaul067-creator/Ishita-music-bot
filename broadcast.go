@@ -314,29 +314,47 @@ func (a *App) cmdDBroadcast(m *telegram.Message) {
 	), nil)
 }
 
+
 func (a *App) cmdSay(m *telegram.Message, args string) {
 	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
 		return
 	}
 
-	parts := strings.SplitN(strings.TrimSpace(args), " ", 2)
-	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil)
+		return
+	}
+
+	args = strings.TrimSpace(args)
+	parts := strings.Fields(args)
+
+	if len(parts) < 2 {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Usage: /say @username message", nil)
 		return
 	}
 
-	username := strings.TrimPrefix(parts[0], "@")
-	target, err := a.tg.GetChatByUsername(username)
-	if err != nil || target == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't find that user/chat. They may need to start the bot first.", nil)
+	username := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(parts[0]), "@"))
+	message := strings.TrimSpace(strings.Join(parts[1:], " "))
+
+	if username == "" || message == "" {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Usage: /say @username message", nil)
 		return
 	}
 
-	_, err = a.tg.SendMessage(target.ID, strings.TrimSpace(parts[1]), nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	targetID, err := a.db.FindKnownUserByUsername(ctx, username)
+	cancel()
+
+	if err != nil || targetID == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ User not found in saved users. Ask them to open the bot and send /start first.", nil)
+		return
+	}
+
+	_, err = a.tg.SendMessage(targetID, message, nil)
 	if err != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't send the message. The user may not have started the bot or may have blocked it.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't send the message. The user may have blocked the bot.", nil)
 		return
 	}
 
-	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ Message sent.", nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ Message sent successfully.", nil)
 }
