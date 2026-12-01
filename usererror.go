@@ -102,5 +102,5 @@ func knownFailure(raw string) (string, bool) {
 		return "That user isn't in this group.", true
 	}
 
-	return "", false
-}￼Enter
+		return "", false
+}
