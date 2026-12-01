@@ -527,7 +527,7 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 		if !a.requireControlAdminCallback(cq) {
 			return
 		}
-		a.cmdClear(chatID, actorOf(&cq.From))
+		a.cmdClear(chatID, actorOf(cq.From))
 	case cq.Data == "progress":
 		// The progress bar is a button purely so it can render inside the
 		// keyboard; tapping it just reports where the track is, as an
@@ -1077,7 +1077,7 @@ func (a *App) cbQueuePlayNow(cq *telegram.CallbackQuery) {
 	if _, ok := a.queue.MoveToNext(chatID, idx); !ok {
 		return
 	}
-	a.cmdSkip(chatID, actorOf(&cq.From))
+	a.cmdSkip(chatID, actorOf(cq.From))
 }
 
 func (a *App) cbQueueRemove(cq *telegram.CallbackQuery) {
