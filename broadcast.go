@@ -142,10 +142,10 @@ func (a *App) broadcastWorker() {
 		var err error
 
 		if kind == "copy" {
-			sentMessage, err = a.tg.ForwardMessageWithResult(chatID, fromChatID, messageID)
-		} else {
-			sentMessage, err = a.tg.SendMessage(chatID, text, nil)
-		}
+        sentMessage, err = a.tg.CopyMessageWithResult(chatID, fromChatID, messageID)
+        } else {
+        sentMessage, err = a.tg.SendMessage(chatID, text, nil)
+     }
 
 		if err == nil && sentMessage != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
