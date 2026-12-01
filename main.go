@@ -490,15 +490,15 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 			return
 		}
 		switch cq.Data {
-		case "skip":
-			a.cmdSkip(chatID, actorOf(&cq.From))
-		case "stop":
-			a.cmdStop(chatID, actorOf(&cq.From))
-		case "pause":
-			a.cmdPause(chatID, actorOf(&cq.From))
-		case "resume":
-			a.cmdResume(chatID, actorOf(&cq.From))
-		}
+    case "skip":
+     a.cmdSkip(chatID, actorOf(cq.From))
+    case "stop":
+     a.cmdStop(chatID, actorOf(cq.From))
+    case "pause":
+      a.cmdPause(chatID, actorOf(cq.From))
+    case "resume":
+      a.cmdResume(chatID, actorOf(cq.From))
+}
 	case cq.Data == "add_to_playlist":
 		a.cbAddToPlaylist(cq)
 	case strings.HasPrefix(cq.Data, "playlist_page|"):
