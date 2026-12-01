@@ -317,6 +317,7 @@ func (a *App) cmdDBroadcast(m *telegram.Message) {
 
 
 
+
 func (a *App) cmdSay(m *telegram.Message, args string) {
 	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
 		return
@@ -327,11 +328,11 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 
 	if len(parts) < 2 {
 		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"⚠️ Usage:\n/say @username message\n/say UserID message", nil)
+			"⚠️ Usage:\n/say UserID message\n/say @username message\n/say GroupID1,GroupID2 message", nil)
 		return
 	}
 
-	target := strings.TrimSpace(parts[0])
+	targetsRaw := strings.TrimSpace(parts[0])
 	message := strings.TrimSpace(strings.Join(parts[1:], " "))
 
 	if message == "" {
@@ -339,13 +340,28 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 		return
 	}
 
-	var targetID int64
+	targets := strings.Split(targetsRaw, ",")
+	var targetIDs []int64
 
-	// Direct numeric Telegram User ID.
-	if id, err := strconv.ParseInt(target, 10, 64); err == nil && id != 0 {
-		targetID = id
-	} else {
-		// Resolve username from the saved users database.
+	for _, target := range targets {
+		target = strings.TrimSpace(target)
+		if target == "" {
+			continue
+		}
+
+		id, err := strconv.ParseInt(target, 10, 64)
+		if err == nil && id != 0 {
+			targetIDs = append(targetIDs, id)
+			continue
+		}
+
+		// Username lookup for a single username target.
+		if len(targets) != 1 {
+			_, _ = a.tg.SendMessage(m.Chat.ID,
+				"❌ Multiple targets must be numeric IDs separated by commas.", nil)
+			return
+		}
+
 		if a.db == nil {
 			_, _ = a.tg.SendMessage(m.Chat.ID,
 				"💾 Database connection is unavailable for username lookup.", nil)
@@ -355,26 +371,42 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 		username := strings.ToLower(strings.TrimPrefix(target, "@"))
 
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		id, err := a.db.FindKnownUserByUsername(ctx, username)
+		userID, err := a.db.FindKnownUserByUsername(ctx, username)
 		cancel()
 
-		if err != nil || id == 0 {
+		if err != nil || userID == 0 {
 			_, _ = a.tg.SendMessage(m.Chat.ID,
 				"❌ User not found. Ask them to open the bot and send /start first.", nil)
 			return
 		}
 
-		targetID = id
+		targetIDs = append(targetIDs, userID)
 	}
 
-	_, err := a.tg.SendMessage(targetID, message, nil)
-	if err != nil {
-		a.log.Warn("say message failed", "target_id", targetID, "err", err)
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"❌ Couldn't send the message. The user may not have started the bot or may have blocked it.", nil)
+	if len(targetIDs) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ No valid target IDs.", nil)
 		return
 	}
 
-	_, _ = a.tg.SendMessage(m.Chat.ID,
-		fmt.Sprintf("✅ Message sent successfully to <code>%d</code>.", targetID), nil)
+	sent := 0
+	failed := 0
+
+	for _, targetID := range targetIDs {
+		_, err := a.tg.SendMessage(targetID, message, nil)
+		if err != nil {
+			failed++
+			a.log.Warn("say message failed", "target_id", targetID, "err", err)
+		} else {
+			sent++
+		}
+
+		if len(targetIDs) > 1 {
+			time.Sleep(700 * time.Millisecond)
+		}
+	}
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf(
+		"📨 <b>Say finished</b>\nSent: %d\nFailed: %d\nTotal: %d",
+		sent, failed, len(targetIDs),
+	), nil)
 }
