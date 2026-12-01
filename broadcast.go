@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"go.mongodb.org/mongo-driver/bson"
 
@@ -312,7 +313,32 @@ func (a *App) cmdDBroadcast(m *telegram.Message) {
 }
 
 
+func shiftSayCaptionEntities(caption string, entities []telegram.MessageEntity, removedBytes int) []telegram.MessageEntity {
+	if len(entities) == 0 {
+		return nil
+	}
 
+	if removedBytes < 0 || removedBytes > len(caption) {
+		return nil
+	}
+
+	shift := len(utf16.Encode([]rune(caption[:removedBytes])))
+	result := make([]telegram.MessageEntity, 0, len(entities))
+
+	for _, entity := range entities {
+		end := entity.Offset + entity.Length
+
+		// Ignore entities overlapping the removed command and target.
+		if entity.Offset < shift || end <= shift {
+			continue
+		}
+
+		entity.Offset -= shift
+		result = append(result, entity)
+	}
+
+	return result
+}
 
 
 func (a *App) cmdSay(m *telegram.Message, args string) {
@@ -325,25 +351,80 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 	}
 
 	args = strings.TrimSpace(args)
-	parts := strings.Fields(args)
 
-	if len(parts) == 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"⚠️ Usage:\n/say UserID message\n/say @username message\n\nFor photo/video: reply to the media with /say @username",
-			nil)
+	mediaMode := len(m.Photo) > 0 || m.Video != nil
+	copyMode := m.ReplyToMessage != nil && !mediaMode
+
+	var targetsRaw string
+	var message string
+	var entities []telegram.MessageEntity
+
+	if mediaMode {
+		// Attached media command must be present in the caption.
+		caption := m.Caption
+		entities = m.CaptionEntities
+
+		// Remove leading whitespace.
+		leading := len(caption) - len(strings.TrimLeft(caption, " \t\r\n"))
+		caption = caption[leading:]
+
+		// Read /say command.
+		commandEnd := strings.IndexAny(caption, " \t\r\n")
+		if commandEnd < 0 {
+			_, _ = a.tg.SendMessage(m.Chat.ID,
+				"⚠️ Caption format: /say UserID your message", nil)
+			return
+		}
+
+		command := strings.ToLower(caption[:commandEnd])
+		if command != "/say" && !strings.HasPrefix(command, "/say@") {
+			_, _ = a.tg.SendMessage(m.Chat.ID,
+				"⚠️ Media caption must start with /say.", nil)
+			return
+		}
+
+		rest := caption[commandEnd:]
+		spaces := len(rest) - len(strings.TrimLeft(rest, " \t\r\n"))
+		rest = rest[spaces:]
+
+		// Read target.
+		targetEnd := strings.IndexAny(rest, " \t\r\n")
+		if targetEnd < 0 {
+			targetsRaw = rest
+			message = ""
+			entities = shiftSayCaptionEntities(
+				m.Caption, entities, leading+commandEnd+spaces+len(rest),
+			)
+		} else {
+			targetsRaw = rest[:targetEnd]
+
+			afterTarget := rest[targetEnd:]
+			targetSpaces := len(afterTarget) - len(strings.TrimLeft(afterTarget, " \t\r\n"))
+			message = strings.TrimLeft(afterTarget, " \t\r\n")
+
+			removedBytes := leading + commandEnd + spaces + targetEnd + targetSpaces
+			entities = shiftSayCaptionEntities(m.Caption, entities, removedBytes)
+		}
+	} else {
+		parts := strings.Fields(args)
+		if len(parts) == 0 {
+			_, _ = a.tg.SendMessage(m.Chat.ID,
+				"⚠️ Usage:\n/say UserID message\n/say @username message\n\nFor photo/video, attach media with caption:\n/say UserID caption",
+				nil)
+			return
+		}
+
+		targetsRaw = parts[0]
+		message = strings.TrimSpace(strings.TrimPrefix(args, targetsRaw))
+	}
+
+	if targetsRaw == "" {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Target is missing.", nil)
 		return
 	}
 
-	targetsRaw := parts[0]
-	message := strings.TrimSpace(strings.TrimPrefix(args, targetsRaw))
-
-	// Reply mode copies the replied message, including photo/video captions
-	// and their hidden links, without showing a forwarded-from header.
-	copyMode := m.ReplyToMessage != nil
-	if !copyMode && message == "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"⚠️ Message cannot be empty. For media, reply to the photo/video with /say @username.",
-			nil)
+	if !mediaMode && !copyMode && message == "" {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Message cannot be empty.", nil)
 		return
 	}
 
@@ -389,9 +470,11 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 	}
 
 	campaignID := fmt.Sprintf("%d", time.Now().UnixNano())
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	err := a.db.BeginSayCampaign(ctx, campaignID)
 	cancel()
+
 	if err != nil {
 		a.log.Error("begin say campaign failed", "err", err)
 		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't create the /say tracking record.", nil)
@@ -405,13 +488,24 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 	for _, targetID := range targetIDs {
 		var sentMessage *telegram.SentMessage
 
-		if copyMode {
-			sentMessage, err = a.tg.CopyMessageWithResult(
-				targetID,
-				m.Chat.ID,
-				m.ReplyToMessage.MessageID,
+		switch {
+		case mediaMode && len(m.Photo) > 0:
+			photo := m.Photo[len(m.Photo)-1]
+			sentMessage, err = a.tg.SendPhotoFile(
+				targetID, photo.FileID, message, entities,
 			)
-		} else {
+
+		case mediaMode && m.Video != nil:
+			sentMessage, err = a.tg.SendVideoFile(
+				targetID, m.Video.FileID, message, entities,
+			)
+
+		case copyMode:
+			sentMessage, err = a.tg.CopyMessageWithResult(
+				targetID, m.Chat.ID, m.ReplyToMessage.MessageID,
+			)
+
+		default:
 			sentMessage, err = a.tg.SendMessage(targetID, message, nil)
 		}
 
