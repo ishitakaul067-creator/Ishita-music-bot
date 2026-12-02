@@ -87,6 +87,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/cache", s.handleCache)
 	r.Get("/active_calls", s.handleActiveCalls)
 	r.Get("/assistant", s.handleAssistant)
+	r.Get("/groups", s.handleGroups)
 	r.Get("/status", s.handleStatus)
 	r.Get("/restart", s.handleRestart)
 
