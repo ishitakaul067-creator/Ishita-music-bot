@@ -647,4 +647,3 @@ func (a *App) cmdDSay(m *telegram.Message) {
 		deleted, failed,
 	), nil)
 }
-b
