@@ -79,7 +79,7 @@ func (a *App) rememberAdmin(key string, isAdmin bool, ttl time.Duration) {
 // requireControlAdminCmd gates a typed command, replying in the chat when
 // the sender isn't allowed.
 func (a *App) requireControlAdminCmd(m *telegram.Message) bool {
-	if a.mayControlPlayback(cq.Message.Chat.ID, cq.From) {
+	if a.mayControlPlayback(m.Chat.ID, m.From) {
 		return true
 	}
 	_, _ = a.tg.SendMessage(m.Chat.ID, controlDeniedText, nil)
@@ -90,7 +90,7 @@ func (a *App) requireControlAdminCmd(m *telegram.Message) bool {
 // as the callback's own answer — a toast only the person who tapped sees —
 // rather than a message in the chat, so a stray tap doesn't spam everyone.
 func (a *App) requireControlAdminCallback(cq *telegram.CallbackQuery) bool {
-	if a.mayControlPlayback(cq.Message.Chat.ID, &cq.From) {
+	if a.mayControlPlayback(cq.Message.Chat.ID, cq.From) {
 		return true
 	}
 	_ = a.tg.AnswerCallbackQuery(cq.ID, "Only admins can control playback — but /play is all yours.")
