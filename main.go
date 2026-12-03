@@ -311,8 +311,13 @@ func (a *App) processUpdate(u telegram.Update) {
 
 	switch {
 case u.Message != nil:
-    a.clones.remember(u.Message.Chat.ID, a)
+	if a.maintenance.Load() &&
+		(u.Message.From == nil || u.Message.From.ID != a.ownerID) {
+		a.sendMaintenanceReply(u.Message)
+		return
+	}
 
+	a.clones.remember(u.Message.Chat.ID, a)
     // Owner notifications: DM, bot mention, or reply to bot.
     if !a.isClone {
         a.notifyOwner(u.Message)
@@ -374,6 +379,11 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
+	if a.maintenance.Load() && (m.From == nil || m.From.ID != a.ownerID) {
+		a.sendMaintenanceReply(m)
+		return
+	}
+
 	text := strings.TrimSpace(m.Text)
 	if text == "" {
 		text = strings.TrimSpace(m.Caption)
@@ -381,6 +391,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 	if text == "" {
 		return
 	}
+
 	fields := strings.Fields(text)
 	cmd := strings.ToLower(fields[0])
 	if at := strings.IndexByte(cmd, '@'); at != -1 {
@@ -406,12 +417,14 @@ func (a *App) handleMessage(m *telegram.Message) {
     switch cmd {
     case "/broadcast", "/bstatus", "/bcancel",
         "/dbroadcast", "/say", "/dsay",
-        "/prime", "/live", "/clones", "/resetclones":
+        "/prime", "/live", "/clones", "/maintenance", "/resetclones":
         return
     }
 }
 
 	switch cmd {
+	case "/maintenance":
+        a.cmdMaintenance(m, args)
 	case "/clone":
 		a.cmdClone(m, args)
 	case "/unclone":
