@@ -379,11 +379,12 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
-	if a.maintenance.Load() &&
-    (cq.From == nil || cq.From.ID != a.ownerID) {
-		a.sendMaintenanceReply(m)
-		return
-	}
+    if a.maintenance.Load() &&
+        (m.From == nil || m.From.ID != a.ownerID) {
+        a.sendMaintenanceReply(m)
+        return
+    }
+        
 
 	text := strings.TrimSpace(m.Text)
 	if text == "" {
@@ -496,7 +497,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 }
 
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
-	if a.maintenance.Load() && cq.From.ID != a.ownerID {
+    if a.maintenance.Load() &&
+        (cq.From == nil || cq.From.ID != a.ownerID) {
 		_ = a.tg.AnswerCallbackQuery(
 			cq.ID,
 			"⚠️ Bot is currently offline. Please try again later.",
