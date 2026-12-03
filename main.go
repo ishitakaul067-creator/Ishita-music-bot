@@ -26,9 +26,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
+    "sync/atomic"
+    "syscall"   
 	"time"
-	"sync/atomic"
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/core/ytdlp"
 	engine "github.com/ishitakaul07-exe/Ishita-music/internal/playapi/app"
@@ -501,14 +501,17 @@ if !isOwner && isPublicCommand(cmd) {
 	}
 }
 
-if (a.maintenance.Load() || a.offline.Load()) &&
-    (cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID) {
-    _ = a.tg.AnswerCallbackQuery(
-        cq.ID,
-        "⚠️ Bot is currently offline. Please try again later.",
-    )
-    return
-}
+
+func (a *App) handleCallback(cq *telegram.CallbackQuery) {
+	if (a.maintenance.Load() || a.offline.Load()) &&
+		(cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID) {
+		_ = a.tg.AnswerCallbackQuery(
+			cq.ID,
+			"⚠️ Bot is currently offline. Please try again later.",
+		)
+		return
+	}
+    
 
 if cq.Message == nil {
     return
