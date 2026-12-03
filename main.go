@@ -312,11 +312,8 @@ func (a *App) processUpdate(u telegram.Update) {
 
 	switch {
 case u.Message != nil:
-	if a.maintenance.Load() &&
-		(u.Message.From == nil || u.Message.From.ID != a.ownerID) {
-		a.sendMaintenanceReply(u.Message)
-		return
-	}
+    a.clones.remember(u.Message.Chat.ID, a)
+}
 
 	a.clones.remember(u.Message.Chat.ID, a)
     // Owner notifications: DM, bot mention, or reply to bot.
@@ -380,9 +377,11 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
-    if a.maintenance.Load() &&
-        (m.From == nil || m.From.ID != a.ownerID) {
-        a.sendMaintenanceReply(m)
+    text := strings.TrimSpace(m.Text)
+    if text == "" {
+        text = strings.TrimSpace(m.Caption)
+    }
+    if text == "" {
         return
     }
         
@@ -401,6 +400,16 @@ func (a *App) handleMessage(m *telegram.Message) {
 		cmd = cmd[:at]
 	}
 	args := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
+
+// Throttle before doing any work.
+if strings.HasPrefix(cmd, "/") && m.From != nil {
+    if allowed, warn := a.limiter.Allow(m.From.ID); !allowed {
+        if warn {
+            _, _ = a.tg.SendMessage(m.Chat.ID, "⏳ Easy — give me a second to catch up.", nil)
+        }
+        return
+    }
+}
 
 	// Throttle before doing any work. Ported from the Python bot's
 	// check_abuse: per user, four commands per six seconds. Anything past
