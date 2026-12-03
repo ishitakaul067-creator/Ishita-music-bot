@@ -386,16 +386,20 @@ func (a *App) handleMessage(m *telegram.Message) {
 		cmd = cmd[:at]
 	}
 	args := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
+	isOwner := m.From != nil && a.ownerID != 0 && m.From.ID == a.ownerID
 
-// Throttle before doing any work.
-if strings.HasPrefix(cmd, "/") && m.From != nil {
-    if allowed, warn := a.limiter.Allow(m.From.ID); !allowed {
-        if warn {
-            _, _ = a.tg.SendMessage(m.Chat.ID, "⏳ Easy — give me a second to catch up.", nil)
-        }
-        return
-    }
+if !isOwner && isPublicCommand(cmd) {
+	if a.maintenance.Load() {
+		a.sendMaintenanceReply(m)
+		return
+	}
+
+	if a.offline.Load() {
+		a.sendOwnerOfflineReply(m)
+		return
+	}
 }
+
 
 	// Throttle before doing any work. Ported from the Python bot's
 	// check_abuse: per user, four commands per six seconds. Anything past
@@ -421,8 +425,12 @@ if strings.HasPrefix(cmd, "/") && m.From != nil {
 }
 
 	switch cmd {
-	case "/maintenance":
+    case "/maintenance":
         a.cmdMaintenance(m, args)
+    case "/off":
+        a.cmdOffline(m, true)
+    case "/on":
+        a.cmdOffline(m, false)
 	case "/clone":
 		a.cmdClone(m, args)
 	case "/unclone":
@@ -1311,4 +1319,27 @@ func (a *App) cmdMaintenance(m *telegram.Message, args string) {
 			nil,
 		)
 	}
+}
+func (a *App) cmdOffline(m *telegram.Message, enabled bool) {
+	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Owner only.", nil)
+		return
+	}
+
+	a.offline.Store(enabled)
+
+	if enabled {
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"🔴 <b>Bot is now OFF.</b>", nil)
+	} else {
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"🟢 <b>Bot is back ONLINE.</b>", nil)
+	}
+}
+
+func (a *App) sendOwnerOfflineReply(m *telegram.Message) {
+	msg := "💜 <b>ɪsʜɪᴛᴀ ᴍᴜsɪᴄ</b>\n\n" +
+		"⚠️ <b>ᴛʜᴇ ʙᴏᴛ ɪs ᴄᴜʀʀᴇɴᴛʟʏ ᴏғғ ʙʏ ᴛʜᴇ ᴏᴡɴᴇʀ.</b>"
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, msg, nil)
 }
