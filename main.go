@@ -28,6 +28,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"sync/atomic"
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/core/ytdlp"
 	engine "github.com/ishitakaul07-exe/Ishita-music/internal/playapi/app"
@@ -80,6 +81,9 @@ type App struct {
 	// copy here keeps that property while still making the button useful.
 	pendingMu   sync.Mutex
 	pendingPlay map[int64]queue.Song
+	maintenance atomic.Bool
+    maintenanceMu sync.Mutex
+    maintenanceLast map[int64]time.Time
 }
 
 // rememberPendingPlay parks song as chatID's resume target.
@@ -179,6 +183,7 @@ func main() {
 	app.promo = newPromoter(app.tg)
 	app.limiter = newCommandLimiter()
 	app.adminCache = make(map[string]adminVerdict)
+	app.maintenanceLast = make(map[int64]time.Time)
 	go func() {
 		for range time.Tick(30 * time.Minute) {
 			app.limiter.Sweep()
