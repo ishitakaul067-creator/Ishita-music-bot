@@ -379,7 +379,8 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
-	if a.maintenance.Load() && (m.From == nil || m.From.ID != a.ownerID) {
+	if a.maintenance.Load() &&
+    (cq.From == nil || cq.From.ID != a.ownerID) {
 		a.sendMaintenanceReply(m)
 		return
 	}
@@ -495,6 +496,14 @@ func (a *App) handleMessage(m *telegram.Message) {
 }
 
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
+	if a.maintenance.Load() && cq.From.ID != a.ownerID {
+		_ = a.tg.AnswerCallbackQuery(
+			cq.ID,
+			"⚠️ Bot is currently offline. Please try again later.",
+		)
+		return
+	}
+
 	if cq.Message == nil {
 		return
 	}
@@ -1242,3 +1251,66 @@ func (a *App) notifyOwner(m *telegram.Message) {
 	}
 }
 
+
+func (a *App) sendMaintenanceReply(m *telegram.Message) {
+	key := m.Chat.ID
+	if m.From != nil {
+		key = m.From.ID
+	}
+
+	now := time.Now()
+
+	a.maintenanceMu.Lock()
+	last := a.maintenanceLast[key]
+	if now.Sub(last) < 30*time.Second {
+		a.maintenanceMu.Unlock()
+		return
+	}
+	a.maintenanceLast[key] = now
+	a.maintenanceMu.Unlock()
+
+	msg := "💜 <b>ɪsʜɪᴛᴀ ᴍᴜsɪᴄ</b>\n\n" +
+		"⚠️ <b>ʙᴏᴛ ɪs ᴄᴜʀʀᴇɴᴛʟʏ ᴏғғʟɪɴᴇ.</b>\n\n" +
+		"🔧 We're working on updates and improvements.\n" +
+		"⏳ Please try again later.\n\n" +
+		"💜 Thank you for your patience!"
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, msg, nil)
+}
+
+func (a *App) cmdMaintenance(m *telegram.Message, args string) {
+	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Owner only.", nil)
+		return
+	}
+
+	switch strings.ToLower(strings.TrimSpace(args)) {
+	case "on":
+		a.maintenance.Store(true)
+		_, _ = a.tg.SendMessage(
+			m.Chat.ID,
+			"🔴 <b>Maintenance Mode ENABLED.</b>",
+			nil,
+		)
+
+	case "off":
+		a.maintenance.Store(false)
+
+		a.maintenanceMu.Lock()
+		a.maintenanceLast = make(map[int64]time.Time)
+		a.maintenanceMu.Unlock()
+
+		_, _ = a.tg.SendMessage(
+			m.Chat.ID,
+			"🟢 <b>Maintenance Mode DISABLED.</b>",
+			nil,
+		)
+
+	default:
+		_, _ = a.tg.SendMessage(
+			m.Chat.ID,
+			"Usage:\n<code>/maintenance on</code>\n<code>/maintenance off</code>",
+			nil,
+		)
+	}
+}
