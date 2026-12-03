@@ -311,28 +311,24 @@ func (a *App) processUpdate(u telegram.Update) {
 	}()
 
 	switch {
-case u.Message != nil:
-    a.clones.remember(u.Message.Chat.ID, a)
-}
+	case u.Message != nil:
+		a.clones.remember(u.Message.Chat.ID, a)
 
-	a.clones.remember(u.Message.Chat.ID, a)
-    // Owner notifications: DM, bot mention, or reply to bot.
-    if !a.isClone {
-        a.notifyOwner(u.Message)
-    }
+		if !a.isClone {
+			a.notifyOwner(u.Message)
+		}
 
-    // Save private users in MongoDB for /say.
-    if !a.isClone && a.db != nil &&
-        u.Message.Chat.Type == "private" &&
-        u.Message.From != nil {
+		if !a.isClone && a.db != nil &&
+			u.Message.Chat.Type == "private" &&
+			u.Message.From != nil {
 
-        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-        err := a.db.SaveKnownUser(
-            ctx,
-            u.Message.From.ID,
-            u.Message.Chat.ID,
-            u.Message.From.Username,
-        )
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			err := a.db.SaveKnownUser(
+				ctx,
+				u.Message.From.ID,
+				u.Message.Chat.ID,
+				u.Message.From.Username,
+			)
 			cancel()
 
 			if err != nil {
@@ -342,7 +338,6 @@ case u.Message != nil:
 			}
 		}
 
-		// Clone chats stay out of the main bot's broadcast list.
 		if !a.isClone {
 			a.registerBroadcastChat(u.Message.Chat)
 		}
@@ -378,15 +373,6 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 
 func (a *App) handleMessage(m *telegram.Message) {
     text := strings.TrimSpace(m.Text)
-    if text == "" {
-        text = strings.TrimSpace(m.Caption)
-    }
-    if text == "" {
-        return
-    }
-        
-
-	text := strings.TrimSpace(m.Text)
 	if text == "" {
 		text = strings.TrimSpace(m.Caption)
 	}
