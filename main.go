@@ -82,6 +82,7 @@ type App struct {
 	pendingMu   sync.Mutex
 	pendingPlay map[int64]queue.Song
 	maintenance atomic.Bool
+	offline atomic.Bool
     maintenanceMu sync.Mutex
     maintenanceLast map[int64]time.Time
 }
