@@ -419,12 +419,13 @@ if !isOwner && isPublicCommand(cmd) {
     switch cmd {
     case "/broadcast", "/bstatus", "/bcancel",
         "/dbroadcast", "/say", "/dsay",
-        "/prime", "/live", "/clones", "/maintenance", "/resetclones":
+        "/prime", "/live", "/clones", "/maintenance", "/resetclones",
+        "/off", "/on":
         return
     }
 }
 
-	switch cmd {
+    switch cmd {
     case "/maintenance":
         a.cmdMaintenance(m, args)
     case "/off":
@@ -500,19 +501,18 @@ if !isOwner && isPublicCommand(cmd) {
 	}
 }
 
-func (a *App) handleCallback(cq *telegram.CallbackQuery) {
-    if a.maintenance.Load() &&
-        (cq.From == nil || cq.From.ID != a.ownerID) {
-		_ = a.tg.AnswerCallbackQuery(
-			cq.ID,
-			"⚠️ Bot is currently offline. Please try again later.",
-		)
-		return
-	}
+if (a.maintenance.Load() || a.offline.Load()) &&
+    (cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID) {
+    _ = a.tg.AnswerCallbackQuery(
+        cq.ID,
+        "⚠️ Bot is currently offline. Please try again later.",
+    )
+    return
+}
 
-	if cq.Message == nil {
-		return
-	}
+if cq.Message == nil {
+    return
+}
 	chatID := cq.Message.Chat.ID
 	switch {
 	case cq.Data == "skip", cq.Data == "stop", cq.Data == "pause", cq.Data == "resume":
@@ -1342,4 +1342,25 @@ func (a *App) sendOwnerOfflineReply(m *telegram.Message) {
 		"⚠️ <b>ᴛʜᴇ ʙᴏᴛ ɪs ᴄᴜʀʀᴇɴᴛʟʏ ᴏғғ ʙʏ ᴛʜᴇ ᴏᴡɴᴇʀ.</b>"
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, msg, nil)
+}
+func isPublicCommand(cmd string) bool {
+	switch cmd {
+	case "/start",
+		"/play",
+		"/skip", "/next",
+		"/stop", "/end",
+		"/pause",
+		"/resume", "/unpause",
+		"/queue",
+		"/clear",
+		"/ping",
+		"/help",
+		"/playlist",
+		"/ban", "/unban",
+		"/kick",
+		"/mute", "/unmute", "/tmute",
+		"/prime":
+		return true
+	}
+	return false
 }
