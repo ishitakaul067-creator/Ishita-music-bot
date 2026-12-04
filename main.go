@@ -497,8 +497,10 @@ if !isOwner && isPublicCommand(cmd) {
 	case "/dsay":
 		a.cmdDSay(m)
 	case "/groups":
-    a.cmdGroups(m, args)
-	case "/user":
+        a.cmdGroups(m, args)
+    case "/user":
+        a.cmdUser(m, args)
+    case "/users":
 		a.cmdUser(m, args)
 	case "/live":
 		a.cmdLive(m)
