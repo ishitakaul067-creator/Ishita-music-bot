@@ -508,6 +508,7 @@ if !isOwner && isPublicCommand(cmd) {
 		a.cmdUsers(m, args)
 	case "/live":
 		a.cmdLive(m)
+
 	}
 }
 
@@ -547,6 +548,8 @@ if cq.Message == nil {
 }
 	case cq.Data == "add_to_playlist":
 		a.cbAddToPlaylist(cq)
+    case cq.Data == "play_playlist":
+        a.cbPlayPlaylist(cq)
 	case strings.HasPrefix(cq.Data, "playlist_page|"):
     a.cbPlaylistPage(cq)
 
