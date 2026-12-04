@@ -323,19 +323,23 @@ func (a *App) processUpdate(u telegram.Update) {
 			u.Message.From != nil {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			err := a.db.SaveKnownUser(
-				ctx,
-				u.Message.From.ID,
-				u.Message.Chat.ID,
-				u.Message.From.Username,
-			)
-			cancel()
+			
+err := a.db.SaveKnownUser(
+	ctx,
+	u.Message.From.ID,
+	u.Message.Chat.ID,
+	u.Message.From.FirstName,
+	u.Message.From.LastName,
+	u.Message.From.Username,
+)
+cancel()
 
-			if err != nil {
-				a.log.Debug("SaveKnownUser failed",
-					"user_id", u.Message.From.ID,
-					"err", err)
-			}
+if err != nil {
+	a.log.Debug("SaveKnownUser failed",
+		"user_id", u.Message.From.ID,
+		"err", err)
+}
+
 		}
 
 		if !a.isClone {
