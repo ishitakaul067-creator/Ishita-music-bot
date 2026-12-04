@@ -480,6 +480,18 @@ func (c *Client) GetChatByUsername(username string) (*Chat, error) {
 	return &out, nil
 }
 
+// GetChat fetches a chat using its Telegram chat ID.
+func (c *Client) GetChat(chatID int64) (*Chat, error) {
+	var out Chat
+	err := c.call("getChat", map[string]any{
+		"chat_id": chatID,
+	}, &out)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) BanChatMember(chatID, userID int64) error {
 	return c.call("banChatMember", map[string]any{"chat_id": chatID, "user_id": userID}, nil)
 }
@@ -582,22 +594,22 @@ type CallbackQuery struct {
 	Message *Message `json:"message"`
 	Data    string  `json:"data"`
 }
-type Update struct {
-	UpdateID      int64          `json:"update_id"`
-	Message       *Message       `json:"message"`
-	CallbackQuery *CallbackQuery `json:"callback_query"`
-}
 type User struct {
 	ID        int64  `json:"id"`
 	IsBot     bool   `json:"is_bot"`
 	Username  string `json:"username"`
 	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
 }
+
 type Chat struct {
-	ID       int64  `json:"id"`
-	Type     string `json:"type"`
-	Title    string `json:"title"`
-	Username string `json:"username"`
+	ID        int64  `json:"id"`
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Username  string `json:"username"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	IsBot     bool   `json:"is_bot"`
 }
 
 type Message struct {
