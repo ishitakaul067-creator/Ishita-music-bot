@@ -415,7 +415,8 @@ func (s *Store) ClearLastBroadcastCampaign(ctx context.Context) error {
 
 // --- Known users for /say ---
 
-func (s *Store) SaveKnownUser(ctx context.Context, userID, chatID int64, username string) error {
+
+func (s *Store) SaveKnownUser(ctx context.Context, userID, chatID int64, firstName, lastName, username string) error {
 	username = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(username, "@")))
 
 	_, err := s.knownUsers.UpdateOne(
@@ -424,6 +425,8 @@ func (s *Store) SaveKnownUser(ctx context.Context, userID, chatID int64, usernam
 		bson.M{"$set": bson.M{
 			"user_id":    userID,
 			"chat_id":    chatID,
+			"first_name": firstName,
+			"last_name":  lastName,
 			"username":   username,
 			"updated_at": time.Now().Unix(),
 		}},
@@ -431,6 +434,7 @@ func (s *Store) SaveKnownUser(ctx context.Context, userID, chatID int64, usernam
 	)
 	return err
 }
+
 
 func (s *Store) FindKnownUserByUsername(ctx context.Context, username string) (int64, error) {
 	username = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(username, "@")))
@@ -444,6 +448,36 @@ func (s *Store) FindKnownUserByUsername(ctx context.Context, username string) (i
 		return 0, err
 	}
 	return doc.ChatID, nil
+}
+
+type KnownUser struct {
+	UserID    int64  `bson:"user_id"`
+	FirstName string `bson:"first_name"`
+	LastName  string `bson:"last_name"`
+	Username  string `bson:"username"`
+}
+
+func (s *Store) CountKnownUsers(ctx context.Context) (int64, error) {
+	return s.knownUsers.CountDocuments(ctx, bson.M{})
+}
+
+func (s *Store) ListKnownUsers(ctx context.Context, skip, limit int64) ([]KnownUser, error) {
+	opts := options.Find().
+		SetSort(bson.D{{Key: "updated_at", Value: -1}}).
+		SetSkip(skip).
+		SetLimit(limit)
+
+	cur, err := s.knownUsers.Find(ctx, bson.M{}, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	var users []KnownUser
+	if err := cur.All(ctx, &users); err != nil {
+		return nil, err
+	}
+	return users, nil
 }
 
 // --- Last /say message tracking ---
