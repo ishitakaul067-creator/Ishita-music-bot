@@ -548,7 +548,13 @@ if cq.Message == nil {
 	case cq.Data == "add_to_playlist":
 		a.cbAddToPlaylist(cq)
 	case strings.HasPrefix(cq.Data, "playlist_page|"):
-		a.cbPlaylistPage(cq)
+    a.cbPlaylistPage(cq)
+
+case strings.HasPrefix(cq.Data, "users_page|"):
+    if cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID {
+        return
+    }
+    a.cbUsersPage(cq)
 	case strings.HasPrefix(cq.Data, "playlist_detail|"):
 		a.cbPlaylistDetail(cq)
 	case strings.HasPrefix(cq.Data, "play_song|"):
