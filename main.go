@@ -505,7 +505,7 @@ if !isOwner && isPublicCommand(cmd) {
     case "/user":
         a.cmdUser(m, args)
     case "/users":
-		a.cmdUser(m, args)
+		a.cmdUsers(m, args)
 	case "/live":
 		a.cmdLive(m)
 	}
