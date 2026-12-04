@@ -78,12 +78,24 @@ func (a *App) sendPlaylistPage(chatID int64, page int, userID int64) {
 		end = len(entries)
 	}
 
-	var kb telegram.InlineKeyboard
-	for i, e := range entries[start:end] {
-		kb = append(kb, []telegram.InlineButton{
-			{Text: fmt.Sprintf("%d. %s", start+i+1, e.SongTitle), CallbackData: "playlist_detail|" + e.ID.Hex()},
-		})
-	}
+	kb := telegram.InlineKeyboard{
+    {
+        {
+            Text: "▶️ Play your playlist",
+            CallbackData: "play_playlist",
+            Style: telegram.StyleSuccess,
+        },
+    },
+}
+
+for i, e := range entries[start:end] {
+    kb = append(kb, []telegram.InlineButton{
+        {
+            Text: fmt.Sprintf("%d. %s", start+i+1, e.SongTitle),
+            CallbackData: "playlist_detail|" + e.ID.Hex(),
+        },
+    })
+}
 	var nav []telegram.InlineButton
 	if page > 0 {
 		nav = append(nav, telegram.InlineButton{Text: "⬅️ Prev", CallbackData: fmt.Sprintf("playlist_page|%d", page-1)})
@@ -190,4 +202,61 @@ func (a *App) cbRemoveFromPlaylist(cq *telegram.CallbackQuery) {
 		return
 	}
 	a.sendPlaylistPage(cq.Message.Chat.ID, 0, cq.From.ID)
+}
+ func (a *App) cbPlayPlaylist(cq *telegram.CallbackQuery) {
+	if a.db == nil || cq.Message == nil {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	entries, err := a.db.ListPlaylist(ctx, cq.From.ID)
+	cancel()
+
+	if err != nil {
+		a.log.Warn("playlist playback failed", "user_id", cq.From.ID, "err", err)
+		_, _ = a.tg.SendMessage(cq.Message.Chat.ID, "❌ Couldn't load your playlist.", nil)
+		return
+	}
+
+	if len(entries) == 0 {
+		_, _ = a.tg.SendMessage(cq.Message.Chat.ID, "📭 Your playlist is empty.", nil)
+		return
+	}
+
+	chatID := cq.Message.Chat.ID
+	var firstSong queue.Song
+	firstPosition := 0
+
+	for i := range entries {
+		song := songFromPlaylistEntry(&entries[i])
+		song.RequesterID = cq.From.ID
+		song.RequesterName = cq.From.FirstName
+
+		position := a.queue.Push(chatID, song)
+
+		if i == 0 {
+			firstSong = song
+			firstPosition = position
+		}
+
+		if position > 1 {
+			a.precache.Warm(song.URL)
+		}
+	}
+
+	if firstPosition == 1 {
+		processing, _ := a.tg.SendMessage(
+			chatID,
+			fmt.Sprintf("▶️ Starting your playlist (%d songs)...", len(entries)),
+			nil,
+		)
+		a.startPlayback(chatID, processing, firstSong)
+		return
+	}
+
+	_, _ = a.tg.SendMessage(
+		chatID,
+		fmt.Sprintf("➕ Added all %d playlist songs to the queue.", len(entries)),
+		nil,
+	)
 }
