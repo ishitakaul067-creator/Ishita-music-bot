@@ -197,3 +197,180 @@ func (a *App) cmdPrime(m *telegram.Message, args string) {
 	}
 	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("✅ Added user <code>%d</code> to premium list.", targetID), nil)
 }
+
+// cmdGroups lists groups known to the bot.
+// Usage: /groups or /groups 2
+func (a *App) cmdGroups(m *telegram.Message, args string) {
+	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Database is not connected.", nil)
+		return
+	}
+
+	page := 1
+	if strings.TrimSpace(args) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(args))
+		if err != nil || n < 1 {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /groups or /groups 2", nil)
+			return
+		}
+		page = n
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	ids, err := a.db.ListBroadcastChats(ctx)
+	if err != nil {
+		a.log.Warn("groups list failed", "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't load the group list.", nil)
+		return
+	}
+
+	type groupInfo struct {
+		chat *telegram.Chat
+	}
+
+	groups := make([]groupInfo, 0)
+	for _, id := range ids {
+		chat, err := a.tg.GetChat(id)
+		if err != nil {
+			continue
+		}
+		if chat.Type == "group" || chat.Type == "supergroup" {
+			groups = append(groups, groupInfo{chat: chat})
+		}
+	}
+
+	const perPage = 10
+	total := len(groups)
+	pages := (total + perPage - 1) / perPage
+	if pages == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "📭 No known groups found.", nil)
+		return
+	}
+	if page > pages {
+		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("Only %d pages are available.", pages), nil)
+		return
+	}
+
+	start := (page - 1) * perPage
+	end := start + perPage
+	if end > total {
+		end = total
+	}
+
+	var out strings.Builder
+	fmt.Fprintf(&out, "📊 <b>Known Groups: %d</b>\n", total)
+	fmt.Fprintf(&out, "📄 Page %d/%d\n\n", page, pages)
+
+	for i := start; i < end; i++ {
+		chat := groups[i].chat
+		name := chat.Title
+		if name == "" {
+			name = "Unnamed group"
+		}
+
+		fmt.Fprintf(&out, "<b>%d. %s</b>\n", i+1, htmlEscape(name))
+		fmt.Fprintf(&out, "🆔 <code>%d</code>\n", chat.ID)
+
+		if chat.Username != "" {
+			fmt.Fprintf(&out, "🔗 @%s\n", htmlEscape(chat.Username))
+		} else {
+			out.WriteString("🔒 Private group\n")
+		}
+
+		invite, err := a.tg.CreateChatInviteLink(
+			chat.ID,
+			time.Now().Add(24*time.Hour).Unix(),
+		)
+		if err == nil && invite != "" {
+			fmt.Fprintf(&out, "🔗 <a href=\"%s\">Invite link</a>\n", htmlEscape(invite))
+		} else {
+			out.WriteString("🔗 Invite link unavailable\n")
+		}
+		out.WriteString("\n")
+	}
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
+}
+
+// cmdUser shows information about a Telegram user.
+// Usage: /user, reply with /user, or /user @username
+func (a *App) cmdUser(m *telegram.Message, args string) {
+	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
+		return
+	}
+
+	var (
+		id        int64
+		firstName string
+		lastName  string
+		username  string
+		isBot     bool
+	)
+
+	args = strings.TrimSpace(args)
+
+	if m.ReplyToMessage != nil && m.ReplyToMessage.From != nil {
+		u := m.ReplyToMessage.From
+		id = u.ID
+		firstName = u.FirstName
+		lastName = u.LastName
+		username = u.Username
+		isBot = u.IsBot
+	} else if strings.HasPrefix(args, "@") {
+		chat, err := a.tg.GetChatByUsername(strings.TrimPrefix(args, "@"))
+		if err != nil {
+			_, _ = a.tg.SendMessage(m.Chat.ID,
+				"❌ I couldn't find that user. Ask them to message the bot, then try replying to their message with /user.", nil)
+			return
+		}
+		id = chat.ID
+		firstName = chat.FirstName
+		lastName = chat.LastName
+		username = chat.Username
+		isBot = chat.IsBot
+	} else if args != "" {
+		parsedID, err := strconv.ParseInt(args, 10, 64)
+		if err != nil {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /user or /user @username", nil)
+			return
+		}
+		chat, err := a.tg.GetChat(parsedID)
+		if err != nil {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't fetch that user.", nil)
+			return
+		}
+		id = chat.ID
+		firstName = chat.FirstName
+		lastName = chat.LastName
+		username = chat.Username
+		isBot = chat.IsBot
+	} else {
+		u := m.From
+		id = u.ID
+		firstName = u.FirstName
+		lastName = u.LastName
+		username = u.Username
+		isBot = u.IsBot
+	}
+
+	var out strings.Builder
+	out.WriteString("👤 <b>User Information</b>\n\n")
+	fmt.Fprintf(&out, "🆔 ID: <code>%d</code>\n", id)
+	fmt.Fprintf(&out, "👤 Name: %s\n", htmlEscape(strings.TrimSpace(firstName+" "+lastName)))
+
+	if username != "" {
+		fmt.Fprintf(&out, "🔗 Username: @%s\n", htmlEscape(username))
+	} else {
+		out.WriteString("🔗 Username: None\n")
+	}
+
+	fmt.Fprintf(&out, "🤖 Bot account: %t\n", isBot)
+	fmt.Fprintf(&out, "🔎 <a href=\"tg://user?id=%d\">Open profile</a>", id)
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
+}
