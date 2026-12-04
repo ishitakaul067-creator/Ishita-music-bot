@@ -416,25 +416,35 @@ func (s *Store) ClearLastBroadcastCampaign(ctx context.Context) error {
 // --- Known users for /say ---
 
 
-func (s *Store) SaveKnownUser(ctx context.Context, userID, chatID int64, firstName, lastName, username string) error {
-	username = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(username, "@")))
-
-	_, err := s.knownUsers.UpdateOne(
-		ctx,
-		bson.M{"user_id": userID},
-		bson.M{"$set": bson.M{
-			"user_id":    userID,
-			"chat_id":    chatID,
-			"first_name": firstName,
-			"last_name":  lastName,
-			"username":   username,
-			"updated_at": time.Now().Unix(),
-		}},
-		options.Update().SetUpsert(true),
-	)
-	return err
+type KnownUser struct {
+    UserID    int64  `bson:"user_id"`
+    FirstName string `bson:"first_name"`
+    LastName  string `bson:"last_name"`
+    Username  string `bson:"username"`
 }
 
+func (s *Store) CountKnownUsers(ctx context.Context) (int64, error) {
+    return s.knownUsers.CountDocuments(ctx, bson.M{})
+}
+
+func (s *Store) ListKnownUsers(ctx context.Context, skip, limit int64) ([]KnownUser, error) {
+    opts := options.Find().
+        SetSort(bson.D{{Key: "updated_at", Value: -1}}).
+        SetSkip(skip).
+        SetLimit(limit)
+
+    cur, err := s.knownUsers.Find(ctx, bson.M{}, opts)
+    if err != nil {
+        return nil, err
+    }
+    defer cur.Close(ctx)
+
+    var users []KnownUser
+    if err := cur.All(ctx, &users); err != nil {
+        return nil, err
+    }
+    return users, nil
+}
 
 func (s *Store) FindKnownUserByUsername(ctx context.Context, username string) (int64, error) {
 	username = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(username, "@")))
