@@ -374,3 +374,129 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
 }
+
+// cmdUsers lists registered private-chat users.
+// Usage: /users or /users 2
+func (a *App) cmdUsers(m *telegram.Message, args string) {
+	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Database is not connected.", nil)
+		return
+	}
+
+	page := int64(1)
+	if strings.TrimSpace(args) != "" {
+		n, err := strconv.ParseInt(strings.TrimSpace(args), 10, 64)
+		if err != nil || n < 1 {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /users or /users 2", nil)
+			return
+		}
+		page = n
+	}
+
+	a.renderUsersPage(m.Chat.ID, 0, page)
+}
+
+func (a *App) renderUsersPage(chatID int64, messageID int, page int64) {
+	const perPage int64 = 10
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	total, err := a.db.CountKnownUsers(ctx)
+	if err != nil {
+		a.log.Warn("users count failed", "err", err)
+		_, _ = a.tg.SendMessage(chatID, "❌ Couldn't load registered users.", nil)
+		return
+	}
+
+	if total == 0 {
+		_, _ = a.tg.SendMessage(chatID, "📭 No registered users found yet.", nil)
+		return
+	}
+
+	pages := (total + perPage - 1) / perPage
+	if page < 1 {
+		page = 1
+	}
+	if page > pages {
+		page = pages
+	}
+
+	users, err := a.db.ListKnownUsers(ctx, (page-1)*perPage, perPage)
+	if err != nil {
+		a.log.Warn("users list failed", "err", err)
+		_, _ = a.tg.SendMessage(chatID, "❌ Couldn't load the user list.", nil)
+		return
+	}
+
+	var out strings.Builder
+	fmt.Fprintf(&out, "👥 <b>Registered Users: %d</b>\n", total)
+	fmt.Fprintf(&out, "📄 Page %d/%d\n\n", page, pages)
+
+	for i, user := range users {
+		name := strings.TrimSpace(user.FirstName + " " + user.LastName)
+		if name == "" {
+			name = "Unknown"
+		}
+
+		fmt.Fprintf(&out, "<b>%d. %s</b>\n", (page-1)*perPage+int64(i)+1, htmlEscape(name))
+		fmt.Fprintf(&out, "🆔 ID: <code>%d</code>\n", user.UserID)
+
+		if user.Username != "" {
+			fmt.Fprintf(&out, "🔗 Username: @%s\n", htmlEscape(user.Username))
+		} else {
+			out.WriteString("🔗 Username: None\n")
+		}
+
+		fmt.Fprintf(&out, "👤 <a href=\"tg://user?id=%d\">Open profile</a>\n\n", user.UserID)
+	}
+
+	var kb telegram.InlineKeyboard
+	var row []telegram.InlineButton
+
+	if page > 1 {
+		row = append(row, telegram.InlineButton{
+			Text:         "⬅️ Previous",
+			CallbackData: fmt.Sprintf("users_page|%d", page-1),
+		})
+	}
+	if page < pages {
+		row = append(row, telegram.InlineButton{
+			Text:         "Next ➡️",
+			CallbackData: fmt.Sprintf("users_page|%d", page+1),
+		})
+	}
+	if len(row) > 0 {
+		kb = append(kb, row)
+	}
+
+	if messageID == 0 {
+		_, _ = a.tg.SendMessage(chatID, out.String(), kb)
+	} else {
+		_ = a.tg.EditMessageText(chatID, messageID, out.String(), kb)
+	}
+}
+
+func (a *App) cbUsersPage(cq *telegram.CallbackQuery) {
+	if cq == nil || cq.From == nil || cq.Message == nil {
+		return
+	}
+	if a.ownerID == 0 || cq.From.ID != a.ownerID {
+		return
+	}
+
+	parts := strings.SplitN(cq.Data, "|", 2)
+	if len(parts) != 2 {
+		return
+	}
+
+	page, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || page < 1 {
+		return
+	}
+
+	a.renderUsersPage(cq.Message.Chat.ID, cq.Message.MessageID, page)
+}
