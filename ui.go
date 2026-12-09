@@ -22,9 +22,9 @@ const maxTitleLen = 20
 // Links behind the bot's buttons. Each can be set from the environment.
 // addToGroupURL is filled in at startup from the bot's own username.
 var (
-communityURL    = getenv("COMMUNITY_URL", "https://t.me/+BBW_Df33EmM0YWI1")
-supportURL      = getenv("SUPPORT_URL", "https://t.me/eeshuu")
-supportUsername = getenv("SUPPORT_USERNAME", "https://t.me/eeshuu")
+communityURL    = getenv("COMMUNITY_URL", "https://t.me/+wWxUGQf_JFViMWU9")
+supportURL      = getenv("SUPPORT_URL", "https://t.me/sanviiiqthu")
+supportUsername = getenv("SUPPORT_USERNAME", "https://t.me/sanviiiqthu")
 githubURL       = getenv("GITHUB_URL", "https://github.com/ishitakaul07-exe/Ishita-music")
 updatesURL      = getenv("UPDATES_URL", "https://t.me/+8QQ3OerAPQtlMTVl")
 addToGroupURL   = ""
