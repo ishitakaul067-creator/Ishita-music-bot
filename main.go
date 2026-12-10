@@ -423,7 +423,7 @@ if !isOwner && isPublicCommand(cmd) {
     switch cmd {
     case "/broadcast", "/bstatus", "/bcancel",
         "/dbroadcast", "/say", "/dsay",
-        "/prime", "/live", "/clones", "/maintenance", "/resetclones",
+       "/prime", "/unprime", "/checkprime", "/live", "/clones", "/maintenance", "/resetclones",
         "/off", "/on":
         return
     }
@@ -488,6 +488,10 @@ if !isOwner && isPublicCommand(cmd) {
 		a.cmdTmute(m, args)
 	case "/prime":
 		a.cmdPrime(m, args)
+    case "/unprime":
+        a.cmdUnprime(m, args)
+    case "/checkprime":
+        a.cmdCheckPrime(m, args)
 	case "/broadcast":
 		a.cmdBroadcast(m, args)
 	case "/bstatus":
@@ -558,6 +562,12 @@ case strings.HasPrefix(cq.Data, "users_page|"):
         return
     }
     a.cbUsersPage(cq)
+
+case strings.HasPrefix(cq.Data, "premium_page|"):
+    if cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID {
+        return
+    }
+    a.cbPremiumPage(cq)
 	case strings.HasPrefix(cq.Data, "playlist_detail|"):
 		a.cbPlaylistDetail(cq)
 	case strings.HasPrefix(cq.Data, "play_song|"):
