@@ -46,3 +46,9 @@ func (c *premiumCache) add(userID int64) {
 	defer c.mu.Unlock()
 	c.users[userID] = true
 }
+
+func (c *premiumCache) remove(userID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.users, userID)
+}
