@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -215,6 +216,38 @@ func (s *Store) SavePremiumUser(ctx context.Context, userID, addedBy int64) erro
 	return err
 }
 
+func (s *Store) RemovePremiumUser(ctx context.Context, userID int64) error {
+	key := strconv.FormatInt(userID, 10)
+
+	_, err := s.stateBackup.UpdateOne(
+		ctx,
+		bson.M{"_id": "singleton"},
+		bson.M{
+			"$unset": bson.M{
+				"state.premium_users." + key: "",
+			},
+		},
+	)
+	return err
+}
+
+func (s *Store) ListPremiumUsers(ctx context.Context) ([]int64, error) {
+	users, err := s.LoadPremiumUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	ids := make([]int64, 0, len(users))
+	for id := range users {
+		ids = append(ids, id)
+	}
+
+	sort.Slice(ids, func(i, j int) bool {
+		return ids[i] < ids[j]
+	})
+
+	return ids, nil
+}
 // --- Broadcast chat registry ---
 
 func chatIDForms(chatID int64) []any {
@@ -476,14 +509,14 @@ func (s *Store) FindKnownUserByUsername(ctx context.Context, username string) (i
 	username = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(username, "@")))
 
 	var doc struct {
-		ChatID int64 `bson:"chat_id"`
-	}
+        UserID int64 `bson:"user_id"`
+}
 
 	err := s.knownUsers.FindOne(ctx, bson.M{"username": username}).Decode(&doc)
 	if err != nil {
 		return 0, err
 	}
-	return doc.ChatID, nil
+	return doc.UserID, nil
 }
 
 
