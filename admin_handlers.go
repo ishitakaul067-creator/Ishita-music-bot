@@ -161,42 +161,6 @@ func (a *App) cmdTmute(m *telegram.Message, args string) {
 	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted for %d minutes. See you then.", mentionHTML(targetID), minutes), nil)
 }
 
-// cmdPrime is owner-only (main-music-rx hardcodes a specific admin ID for
-// this — not the same as OWNER_ID — kept as its own check here too).
-const primeAdminID = 8986750244
-
-func (a *App) cmdPrime(m *telegram.Message, args string) {
-	if m.From == nil || m.From.ID != primeAdminID {
-		return
-	}
-	args = strings.TrimSpace(args)
-	if args == "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Usage: /prime <user_id or @username>", nil)
-		return
-	}
-	target := strings.TrimPrefix(strings.Fields(args)[0], "@")
-	var targetID int64
-	if id, err := strconv.ParseInt(target, 10, 64); err == nil {
-		targetID = id
-	} else {
-		chat, err := a.tg.GetChatByUsername(target)
-		if err != nil {
-			_, _ = a.tg.SendMessage(m.Chat.ID, "🤔 Can't work out who you mean. Reply to them, or give me their @username.", nil)
-			return
-		}
-		targetID = chat.ID
-	}
-
-	a.premium.add(targetID)
-	if a.db != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := a.db.SavePremiumUser(ctx, targetID, m.From.ID); err != nil {
-			a.log.Warn("failed to persist premium user", "err", err)
-		}
-	}
-	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("✅ Added user <code>%d</code> to premium list.", targetID), nil)
-}
 
 // cmdGroups lists groups known to the bot.
 // Usage: /groups or /groups 2
@@ -332,53 +296,135 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 		firstName = chat.FirstName
 		lastName = chat.LastName
 		username = chat.Username
-		isBot = chat.IsBot
-	} else if args != "" {
-		parsedID, err := strconv.ParseInt(args, 10, 64)
-		if err != nil {
-			_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /user or /user @username", nil)
-			return
-		}
-		chat, err := a.tg.GetChat(parsedID)
-		if err != nil {
-			_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't fetch that user.", nil)
-			return
-		}
-		id = chat.ID
-		firstName = chat.FirstName
-		lastName = chat.LastName
-		username = chat.Username
-		isBot = chat.IsBot
+		isBot = chat.Type == "bot"
 	} else {
-		u := m.From
-		id = u.ID
-		firstName = u.FirstName
-		lastName = u.LastName
-		username = u.Username
-		isBot = u.IsBot
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"Usage: reply to a user's message with /user, or use /user @username.", nil)
+		return
 	}
 
 	var out strings.Builder
-	out.WriteString("👤 <b>User Information</b>\n\n")
-	fmt.Fprintf(&out, "🆔 ID: <code>%d</code>\n", id)
-	fmt.Fprintf(&out, "👤 Name: %s\n", htmlEscape(strings.TrimSpace(firstName+" "+lastName)))
-
+	fmt.Fprintf(&out, "<b>User Information</b>\n\n")
+	fmt.Fprintf(&out, "ID: <code>%d</code>\n", id)
+	fmt.Fprintf(&out, "First name: %s\n", htmlEscape(firstName))
+	fmt.Fprintf(&out, "Last name: %s\n", htmlEscape(lastName))
 	if username != "" {
-		fmt.Fprintf(&out, "🔗 Username: @%s\n", htmlEscape(username))
+		fmt.Fprintf(&out, "Username: @%s\n", htmlEscape(username))
 	} else {
-		out.WriteString("🔗 Username: None\n")
+		out.WriteString("Username: None\n")
 	}
-
-	fmt.Fprintf(&out, "🤖 Bot account: %t\n", isBot)
-	fmt.Fprintf(&out, "🔎 <a href=\"tg://user?id=%d\">Open profile</a>", id)
+	fmt.Fprintf(&out, "Bot account: %t", isBot)
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
 }
 
-// cmdUsers lists registered private-chat users.
-// Usage: /users or /users 2
-func (a *App) cmdUsers(m *telegram.Message, args string) {
-	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
+
+// Premium commands — main owner only.
+
+func (a *App) isMainOwner(userID int64) bool {
+	return userID != 0 && a.ownerID != 0 && userID == a.ownerID
+}
+
+func (a *App) resolvePremiumTarget(target string) (int64, error) {
+	target = strings.TrimSpace(strings.TrimPrefix(target, "@"))
+	if target == "" {
+		return 0, fmt.Errorf("empty target")
+	}
+
+	if id, err := strconv.ParseInt(target, 10, 64); err == nil {
+		if id <= 0 {
+			return 0, fmt.Errorf("invalid user ID")
+		}
+		return id, nil
+	}
+
+	if a.db == nil {
+		return 0, fmt.Errorf("database is not connected")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	return a.db.FindKnownUserByUsername(ctx, target)
+}
+
+func (a *App) cmdPrime(m *telegram.Message, args string) {
+	if m.From == nil || !a.isMainOwner(m.From.ID) {
+		return
+	}
+
+	fields := strings.Fields(args)
+	if len(fields) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"Usage: /prime <user_id or @username>", nil)
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Database is not connected.", nil)
+		return
+	}
+
+	targetID, err := a.resolvePremiumTarget(fields[0])
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"❌ User not found. Use their numeric ID, or ask them to start the bot before using @username.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := a.db.SavePremiumUser(ctx, targetID, m.From.ID); err != nil {
+		a.log.Warn("failed to save premium user", "user_id", targetID, "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't save premium status.", nil)
+		return
+	}
+
+	a.premium.add(targetID)
+	_, _ = a.tg.SendMessage(m.Chat.ID,
+		fmt.Sprintf("✅ Added <code>%d</code> to the premium list.", targetID), nil)
+}
+
+func (a *App) cmdUnprime(m *telegram.Message, args string) {
+	if m.From == nil || !a.isMainOwner(m.From.ID) {
+		return
+	}
+
+	fields := strings.Fields(args)
+	if len(fields) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"Usage: /unprime <user_id or @username>", nil)
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Database is not connected.", nil)
+		return
+	}
+
+	targetID, err := a.resolvePremiumTarget(fields[0])
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"❌ User not found. Use their numeric ID, or ask them to start the bot before using @username.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := a.db.RemovePremiumUser(ctx, targetID); err != nil {
+		a.log.Warn("failed to remove premium user", "user_id", targetID, "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't remove premium status.", nil)
+		return
+	}
+
+	a.premium.remove(targetID)
+	_, _ = a.tg.SendMessage(m.Chat.ID,
+		fmt.Sprintf("✅ Removed <code>%d</code> from the premium list.", targetID), nil)
+}
+
+// /checkprime lists all premium users, ten users per page.
+func (a *App) cmdCheckPrime(m *telegram.Message, args string) {
+	if m.From == nil || !a.isMainOwner(m.From.ID) {
 		return
 	}
 	if a.db == nil {
@@ -390,30 +436,31 @@ func (a *App) cmdUsers(m *telegram.Message, args string) {
 	if strings.TrimSpace(args) != "" {
 		n, err := strconv.ParseInt(strings.TrimSpace(args), 10, 64)
 		if err != nil || n < 1 {
-			_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /users or /users 2", nil)
+			_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /checkprime or /checkprime 2", nil)
 			return
 		}
 		page = n
 	}
 
-	a.renderUsersPage(m.Chat.ID, 0, page)
+	a.renderPremiumPage(m.Chat.ID, 0, page)
 }
 
-func (a *App) renderUsersPage(chatID int64, messageID int, page int64) {
+func (a *App) renderPremiumPage(chatID int64, messageID int, page int64) {
 	const perPage int64 = 10
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	total, err := a.db.CountKnownUsers(ctx)
+	ids, err := a.db.ListPremiumUsers(ctx)
 	if err != nil {
-		a.log.Warn("users count failed", "err", err)
-		_, _ = a.tg.SendMessage(chatID, "❌ Couldn't load registered users.", nil)
+		a.log.Warn("premium list failed", "err", err)
+		_, _ = a.tg.SendMessage(chatID, "❌ Couldn't load premium users.", nil)
 		return
 	}
 
+	total := int64(len(ids))
 	if total == 0 {
-		_, _ = a.tg.SendMessage(chatID, "📭 No registered users found yet.", nil)
+		_, _ = a.tg.SendMessage(chatID, "📭 No premium users found.", nil)
 		return
 	}
 
@@ -425,33 +472,19 @@ func (a *App) renderUsersPage(chatID int64, messageID int, page int64) {
 		page = pages
 	}
 
-	users, err := a.db.ListKnownUsers(ctx, (page-1)*perPage, perPage)
-	if err != nil {
-		a.log.Warn("users list failed", "err", err)
-		_, _ = a.tg.SendMessage(chatID, "❌ Couldn't load the user list.", nil)
-		return
+	start := (page - 1) * perPage
+	end := start + perPage
+	if end > total {
+		end = total
 	}
 
 	var out strings.Builder
-	fmt.Fprintf(&out, "👥 <b>Registered Users: %d</b>\n", total)
-	fmt.Fprintf(&out, "📄 Page %d/%d\n\n", page, pages)
+	fmt.Fprintf(&out, "<b>Premium Users: %d</b>\n", total)
+	fmt.Fprintf(&out, "Page %d/%d\n\n", page, pages)
 
-	for i, user := range users {
-		name := strings.TrimSpace(user.FirstName + " " + user.LastName)
-		if name == "" {
-			name = "Unknown"
-		}
-
-		fmt.Fprintf(&out, "<b>%d. %s</b>\n", (page-1)*perPage+int64(i)+1, htmlEscape(name))
-		fmt.Fprintf(&out, "🆔 ID: <code>%d</code>\n", user.UserID)
-
-		if user.Username != "" {
-			fmt.Fprintf(&out, "🔗 Username: @%s\n", htmlEscape(user.Username))
-		} else {
-			out.WriteString("🔗 Username: None\n")
-		}
-
-		fmt.Fprintf(&out, "👤 <a href=\"tg://user?id=%d\">Open profile</a>\n\n", user.UserID)
+	for i := start; i < end; i++ {
+		id := ids[i]
+		fmt.Fprintf(&out, "%d. <code>%d</code>\n", i+1, id)
 	}
 
 	var kb telegram.InlineKeyboard
@@ -459,14 +492,14 @@ func (a *App) renderUsersPage(chatID int64, messageID int, page int64) {
 
 	if page > 1 {
 		row = append(row, telegram.InlineButton{
-			Text:         "⬅️ Previous",
-			CallbackData: fmt.Sprintf("users_page|%d", page-1),
+			Text: "⬅️ Previous",
+			CallbackData: fmt.Sprintf("premium_page|%d", page-1),
 		})
 	}
 	if page < pages {
 		row = append(row, telegram.InlineButton{
-			Text:         "Next ➡️",
-			CallbackData: fmt.Sprintf("users_page|%d", page+1),
+			Text: "Next ➡️",
+			CallbackData: fmt.Sprintf("premium_page|%d", page+1),
 		})
 	}
 	if len(row) > 0 {
@@ -480,11 +513,12 @@ func (a *App) renderUsersPage(chatID int64, messageID int, page int64) {
 	}
 }
 
-func (a *App) cbUsersPage(cq *telegram.CallbackQuery) {
+func (a *App) cbPremiumPage(cq *telegram.CallbackQuery) {
 	if cq == nil || cq.From == nil || cq.Message == nil {
 		return
 	}
-	if a.ownerID == 0 || cq.From.ID != a.ownerID {
+	if !a.isMainOwner(cq.From.ID) {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Owner only.")
 		return
 	}
 
@@ -498,5 +532,6 @@ func (a *App) cbUsersPage(cq *telegram.CallbackQuery) {
 		return
 	}
 
-	a.renderUsersPage(cq.Message.Chat.ID, cq.Message.MessageID, page)
+	a.renderPremiumPage(cq.Message.Chat.ID, cq.Message.MessageID, page)
+	_ = a.tg.AnswerCallbackQuery(cq.ID, "")
 }
