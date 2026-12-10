@@ -296,7 +296,7 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 		firstName = chat.FirstName
 		lastName = chat.LastName
 		username = chat.Username
-		isBot = chat.Type == "bot"
+		isBot = chat.IsBot
 	} else {
 		_, _ = a.tg.SendMessage(m.Chat.ID,
 			"Usage: reply to a user's message with /user, or use /user @username.", nil)
@@ -447,7 +447,10 @@ func (a *App) cmdCheckPrime(m *telegram.Message, args string) {
 
 func (a *App) renderPremiumPage(chatID int64, messageID int, page int64) {
 	const perPage int64 = 10
-
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(chatID, "❌ Database is not connected.", nil)
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
