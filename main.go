@@ -612,11 +612,13 @@ case strings.HasPrefix(cq.Data, "premium_page|"):
 	case cq.Data == "help_util":
 		a.cbHelpPage(cq, helpUtilText)
 	case cq.Data == "go_back":
-		a.cbGoBack(cq)
-	case cq.Data == "playlist_back":
-		a.sendPlaylistPage(chatID, 0, cq.From.ID)
-	}
-	_ = a.tg.AnswerCallbackQuery(cq.ID, "")
+        a.cbGoBack(cq)
+    case cq.Data == "playlist_back":
+        if cq.From == nil {
+            return
+        }
+        a.sendPlaylistPage(chatID, 0, cq.From.ID)
+    }
 }
 
 func (a *App) cmdStart(m *telegram.Message) {
