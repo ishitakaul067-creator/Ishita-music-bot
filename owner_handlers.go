@@ -1,0 +1,420 @@
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ishitakaul07-exe/Ishita-music/internal/store"
+	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
+)
+
+// Permission names and labels used by the Owner Panel.
+var ownerPermissionOptions = []struct {
+	Key   string
+	Label string
+}{
+	{"moderation", "Moderation"},
+	{"say", "Say commands"},
+	{"broadcast", "Broadcast"},
+	{"premium", "Premium"},
+	{"clones", "Clone management"},
+	{"live", "Live controls"},
+	{"maintenance", "Maintenance / Offline"},
+	{"stats", "Statistics"},
+	{"manage_owners", "Manage other owners"},
+}
+
+func ownerPermissionValue(p store.OwnerPermissions, key string) bool {
+	switch key {
+	case "moderation":
+		return p.Moderation
+	case "say":
+		return p.Say
+	case "broadcast":
+		return p.Broadcast
+	case "premium":
+		return p.Premium
+	case "clones":
+		return p.Clones
+	case "live":
+		return p.Live
+	case "maintenance":
+		return p.Maintenance
+	case "stats":
+		return p.Stats
+	case "manage_owners":
+		return p.ManageOwners
+	default:
+		return false
+	}
+}
+
+func setOwnerPermission(p *store.OwnerPermissions, key string, value bool) {
+	switch key {
+	case "moderation":
+		p.Moderation = value
+	case "say":
+		p.Say = value
+	case "broadcast":
+		p.Broadcast = value
+	case "premium":
+		p.Premium = value
+	case "clones":
+		p.Clones = value
+	case "live":
+		p.Live = value
+	case "maintenance":
+		p.Maintenance = value
+	case "stats":
+		p.Stats = value
+	case "manage_owners":
+		p.ManageOwners = value
+	}
+}
+
+func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.InlineKeyboard {
+	var keyboard telegram.InlineKeyboard
+
+	for _, option := range ownerPermissionOptions {
+		mark := "☐"
+		if ownerPermissionValue(p, option.Key) {
+			mark = "☑"
+		}
+
+		keyboard = append(keyboard, []telegram.InlineButton{
+			{
+				Text:         mark + " " + option.Label,
+				CallbackData: fmt.Sprintf("owner_perm:%d:%s", userID, option.Key),
+			},
+		})
+	}
+
+	keyboard = append(keyboard,
+		[]telegram.InlineButton{
+			{
+				Text:         "Confirm",
+				CallbackData: fmt.Sprintf("owner_confirm:%d", userID),
+			},
+		},
+		[]telegram.InlineButton{
+			{
+				Text:         "Cancel",
+				CallbackData: "owner_cancel",
+			},
+		},
+	)
+
+	return keyboard
+}
+
+// /owner
+func (a *App) cmdOwner(m *telegram.Message) {
+	if m == nil || m.From == nil {
+		return
+	}
+	if !a.hasOwnerPermission(m.From.ID, "manage_owners") {
+		a.requireOwnerPermission(m, "manage_owners")
+		return
+	}
+
+	text := "<b>Owner Panel</b>\n\n" +
+		"Manage additional owners and their permissions.\n\n" +
+		"/addowner USER_ID - Add an owner\n" +
+		"/removeowner USER_ID - Remove an owner\n" +
+		"/owners - List additional owners"
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
+}
+
+// /addowner USER_ID
+func (a *App) cmdAddOwner(m *telegram.Message) {
+	if m == nil || m.From == nil {
+		return
+	}
+	if !a.requireOwnerPermission(m, "manage_owners") {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
+		return
+	}
+
+	args := strings.Fields(m.Text)
+	if len(args) < 2 {
+		_, _ = a.tg.SendMessage(
+			m.Chat.ID,
+			"Usage: <code>/addowner USER_ID</code>",
+			nil,
+		)
+		return
+	}
+
+	userID, err := strconv.ParseInt(args[1], 10, 64)
+	if err != nil || userID <= 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID.", nil)
+		return
+	}
+
+	if a.isMainOwner(userID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "The main owner already has full access.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	existing, err := a.db.GetAdditionalOwner(ctx, userID)
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not check this user in the database.", nil)
+		return
+	}
+	if existing != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "This user is already an additional owner.", nil)
+		return
+	}
+
+	// All permissions are OFF by default.
+	var permissions store.OwnerPermissions
+
+	text := fmt.Sprintf(
+		"<b>Configure additional owner</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other owners is OFF by default.",
+		userID,
+	)
+
+	_, _ = a.tg.SendMessage(
+		m.Chat.ID,
+		text,
+		ownerPermissionKeyboard(userID, permissions),
+	)
+}
+
+// /owners
+func (a *App) cmdOwners(m *telegram.Message) {
+	if m == nil || m.From == nil {
+		return
+	}
+	if !a.requireOwnerPermission(m, "manage_owners") {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	owners, err := a.db.ListAdditionalOwners(ctx)
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not load additional owners.", nil)
+		return
+	}
+
+	if len(owners) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "No additional owners found.", nil)
+		return
+	}
+
+	var out strings.Builder
+	out.WriteString("<b>Additional Owners</b>\n\n")
+
+	for i, owner := range owners {
+		name := owner.FirstName
+		if name == "" {
+			name = "Unknown"
+		}
+		fmt.Fprintf(
+			&out,
+			"%d. %s\nID: <code>%d</code>\nUsername: @%s\n\n",
+			i+1,
+			name,
+			owner.UserID,
+			strings.TrimPrefix(owner.Username, "@"),
+		)
+	}
+
+	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
+}
+
+// /removeowner USER_ID
+func (a *App) cmdRemoveOwner(m *telegram.Message) {
+	if m == nil || m.From == nil {
+		return
+	}
+	if !a.requireOwnerPermission(m, "manage_owners") {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
+		return
+	}
+
+	args := strings.Fields(m.Text)
+	if len(args) < 2 {
+		_, _ = a.tg.SendMessage(
+			m.Chat.ID,
+			"Usage: <code>/removeowner USER_ID</code>",
+			nil,
+		)
+		return
+	}
+
+	userID, err := strconv.ParseInt(args[1], 10, 64)
+	if err != nil || userID <= 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID.", nil)
+		return
+	}
+
+	if a.isMainOwner(userID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "The main owner cannot be removed.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := a.db.RemoveAdditionalOwner(ctx, userID); err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not remove this owner.", nil)
+		return
+	}
+
+	_, _ = a.tg.SendMessage(
+		m.Chat.ID,
+		fmt.Sprintf("Additional owner <code>%d</code> removed.", userID),
+		nil,
+	)
+}
+
+// Handle owner permission selection callbacks.
+func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
+	if cq == nil || cq.From == nil {
+		return false
+	}
+
+	data := cq.Data
+
+	if data == "owner_cancel" {
+		if !a.requireCallbackPermission(cq, "manage_owners") {
+			return true
+		}
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Cancelled.")
+		return true
+	}
+
+	if strings.HasPrefix(data, "owner_perm:") {
+		if !a.requireCallbackPermission(cq, "manage_owners") {
+			return true
+		}
+
+		parts := strings.SplitN(data, ":", 3)
+		if len(parts) != 3 {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid action.")
+			return true
+		}
+
+		userID, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil || userID <= 0 || a.isMainOwner(userID) {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user.")
+			return true
+		}
+
+		// Permission state is encoded in the callback keyboard.
+		// Reconstruct it from the current message's buttons.
+		var permissions store.OwnerPermissions
+		if cq.Message != nil {
+			for _, row := range cq.Message.ReplyMarkup.InlineKeyboard {
+				for _, button := range row {
+					if strings.HasPrefix(button.CallbackData, "owner_perm:") {
+						p := strings.SplitN(button.CallbackData, ":", 3)
+						if len(p) == 3 && p[1] == parts[1] {
+							setOwnerPermission(&permissions, p[2], strings.HasPrefix(button.Text, "☑"))
+						}
+					}
+				}
+			}
+		}
+
+		current := ownerPermissionValue(permissions, parts[2])
+		setOwnerPermission(&permissions, parts[2], !current)
+
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Permission updated.")
+
+		if cq.Message != nil {
+			_, _ = a.tg.EditMessageText(
+				cq.Message.Chat.ID,
+				cq.Message.MessageID,
+				fmt.Sprintf(
+					"<b>Configure additional owner</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.",
+					userID,
+				),
+				ownerPermissionKeyboard(userID, permissions),
+			)
+		}
+		return true
+	}
+
+	if strings.HasPrefix(data, "owner_confirm:") {
+		if !a.requireCallbackPermission(cq, "manage_owners") {
+			return true
+		}
+
+		parts := strings.SplitN(data, ":", 2)
+		userID, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil || userID <= 0 || a.isMainOwner(userID) {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user.")
+			return true
+		}
+
+		var permissions store.OwnerPermissions
+		if cq.Message != nil {
+			for _, row := range cq.Message.ReplyMarkup.InlineKeyboard {
+				for _, button := range row {
+					if strings.HasPrefix(button.CallbackData, "owner_perm:") {
+						p := strings.SplitN(button.CallbackData, ":", 3)
+						if len(p) == 3 && p[1] == parts[1] {
+							setOwnerPermission(&permissions, p[2], strings.HasPrefix(button.Text, "☑"))
+						}
+					}
+				}
+			}
+		}
+
+		if a.db == nil {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Database unavailable.")
+			return true
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		owner := &store.AdditionalOwner{
+			UserID:      userID,
+			Permissions: permissions,
+			AddedBy:     cq.From.ID,
+			AddedAt:     time.Now(),
+		}
+
+		if err := a.db.SaveAdditionalOwner(ctx, owner); err != nil {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not save owner.")
+			return true
+		}
+
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Additional owner saved.")
+
+		if cq.Message != nil {
+			_, _ = a.tg.EditMessageText(
+				cq.Message.Chat.ID,
+				cq.Message.MessageID,
+				fmt.Sprintf("Additional owner <code>%d</code> has been saved.", userID),
+				nil,
+			)
+		}
+		return true
+	}
+
+	return false
+}
