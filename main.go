@@ -423,8 +423,10 @@ if !isOwner && isPublicCommand(cmd) {
     switch cmd {
     case "/broadcast", "/bstatus", "/bcancel",
         "/dbroadcast", "/say", "/dsay",
-       "/prime", "/unprime", "/checkprime", "/live", "/clones", "/maintenance", "/resetclones",
-        "/off", "/on":
+        "/prime", "/unprime", "/checkprime",
+        "/live", "/clones", "/maintenance", "/resetclones",
+        "/off", "/on",
+        "/owner", "/addowner", "/removeowner", "/owners":
         return
     }
 }
@@ -512,12 +514,23 @@ if !isOwner && isPublicCommand(cmd) {
 		a.cmdUsers(m, args)
 	case "/live":
 		a.cmdLive(m)
+	case "/owner":
+        a.cmdOwner(m)
+    case "/addowner":
+        a.cmdAddOwner(m)
+    case "/removeowner":
+        a.cmdRemoveOwner(m)
+    case "/owners":
+        a.cmdOwners(m)
 
 	}
 }
 
 
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
+	if a.handleOwnerCallback(cq) {
+    return
+}
 	if (a.maintenance.Load() || a.offline.Load()) &&
 		(cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID) {
 		_ = a.tg.AnswerCallbackQuery(
