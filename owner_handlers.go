@@ -12,7 +12,6 @@ import (
 	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
 )
 
-// Permission names and labels used by the Owner Panel.
 var ownerPermissionOptions = []struct {
 	Key   string
 	Label string
@@ -76,8 +75,28 @@ func setOwnerPermission(p *store.OwnerPermissions, key string, value bool) {
 	}
 }
 
+// Encode all nine permissions into a small integer for callback data.
+func ownerPermissionMask(p store.OwnerPermissions) uint16 {
+	var mask uint16
+	for i, option := range ownerPermissionOptions {
+		if ownerPermissionValue(p, option.Key) {
+			mask |= 1 << i
+		}
+	}
+	return mask
+}
+
+func ownerPermissionsFromMask(mask uint16) store.OwnerPermissions {
+	var p store.OwnerPermissions
+	for i, option := range ownerPermissionOptions {
+		setOwnerPermission(&p, option.Key, mask&(1<<i) != 0)
+	}
+	return p
+}
+
 func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.InlineKeyboard {
 	var keyboard telegram.InlineKeyboard
+	mask := ownerPermissionMask(p)
 
 	for _, option := range ownerPermissionOptions {
 		mark := "☐"
@@ -88,7 +107,7 @@ func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.In
 		keyboard = append(keyboard, []telegram.InlineButton{
 			{
 				Text:         mark + " " + option.Label,
-				CallbackData: fmt.Sprintf("owner_perm:%d:%s", userID, option.Key),
+				CallbackData: fmt.Sprintf("owner_perm:%d:%d:%s", userID, mask, option.Key),
 			},
 		})
 	}
@@ -97,7 +116,7 @@ func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.In
 		[]telegram.InlineButton{
 			{
 				Text:         "Confirm",
-				CallbackData: fmt.Sprintf("owner_confirm:%d", userID),
+				CallbackData: fmt.Sprintf("owner_confirm:%d:%d", userID, mask),
 			},
 		},
 		[]telegram.InlineButton{
@@ -116,8 +135,7 @@ func (a *App) cmdOwner(m *telegram.Message) {
 	if m == nil || m.From == nil {
 		return
 	}
-	if !a.hasOwnerPermission(m.From.ID, "manage_owners") {
-		a.requireOwnerPermission(m, "manage_owners")
+	if !a.requireOwnerPermission(m, "manage_owners") {
 		return
 	}
 
@@ -145,11 +163,7 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 
 	args := strings.Fields(m.Text)
 	if len(args) < 2 {
-		_, _ = a.tg.SendMessage(
-			m.Chat.ID,
-			"Usage: <code>/addowner USER_ID</code>",
-			nil,
-		)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/addowner USER_ID</code>", nil)
 		return
 	}
 
@@ -177,7 +191,6 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 		return
 	}
 
-	// All permissions are OFF by default.
 	var permissions store.OwnerPermissions
 
 	text := fmt.Sprintf(
@@ -227,13 +240,19 @@ func (a *App) cmdOwners(m *telegram.Message) {
 		if name == "" {
 			name = "Unknown"
 		}
+
+		username := "Not available"
+		if owner.Username != "" {
+			username = "@" + strings.TrimPrefix(owner.Username, "@")
+		}
+
 		fmt.Fprintf(
 			&out,
-			"%d. %s\nID: <code>%d</code>\nUsername: @%s\n\n",
+			"%d. %s\nID: <code>%d</code>\nUsername: %s\n\n",
 			i+1,
 			name,
 			owner.UserID,
-			strings.TrimPrefix(owner.Username, "@"),
+			username,
 		)
 	}
 
@@ -255,11 +274,7 @@ func (a *App) cmdRemoveOwner(m *telegram.Message) {
 
 	args := strings.Fields(m.Text)
 	if len(args) < 2 {
-		_, _ = a.tg.SendMessage(
-			m.Chat.ID,
-			"Usage: <code>/removeowner USER_ID</code>",
-			nil,
-		)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/removeowner USER_ID</code>", nil)
 		return
 	}
 
@@ -310,45 +325,43 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 			return true
 		}
 
-		parts := strings.SplitN(data, ":", 3)
-		if len(parts) != 3 {
+		parts := strings.SplitN(data, ":", 4)
+		if len(parts) != 4 {
 			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid action.")
 			return true
 		}
 
-		userID, err := strconv.ParseInt(parts[1], 10, 64)
-		if err != nil || userID <= 0 || a.isMainOwner(userID) {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user.")
+		userID, err1 := strconv.ParseInt(parts[1], 10, 64)
+		maskValue, err2 := strconv.ParseUint(parts[2], 10, 16)
+		if err1 != nil || err2 != nil || userID <= 0 || a.isMainOwner(userID) {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user or permissions.")
 			return true
 		}
 
-		// Permission state is encoded in the callback keyboard.
-		// Reconstruct it from the current message's buttons.
-		var permissions store.OwnerPermissions
-		if cq.Message != nil {
-			for _, row := range cq.Message.ReplyMarkup.InlineKeyboard {
-				for _, button := range row {
-					if strings.HasPrefix(button.CallbackData, "owner_perm:") {
-						p := strings.SplitN(button.CallbackData, ":", 3)
-						if len(p) == 3 && p[1] == parts[1] {
-							setOwnerPermission(&permissions, p[2], strings.HasPrefix(button.Text, "☑"))
-						}
-					}
-				}
+		validKey := false
+		for _, option := range ownerPermissionOptions {
+			if option.Key == parts[3] {
+				validKey = true
+				break
 			}
 		}
+		if !validKey {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid permission.")
+			return true
+		}
 
-		current := ownerPermissionValue(permissions, parts[2])
-		setOwnerPermission(&permissions, parts[2], !current)
+		permissions := ownerPermissionsFromMask(uint16(maskValue))
+		current := ownerPermissionValue(permissions, parts[3])
+		setOwnerPermission(&permissions, parts[3], !current)
 
 		_ = a.tg.AnswerCallbackQuery(cq.ID, "Permission updated.")
 
 		if cq.Message != nil {
-			_, _ = a.tg.EditMessageText(
+			_ = a.tg.EditMessageText(
 				cq.Message.Chat.ID,
 				cq.Message.MessageID,
 				fmt.Sprintf(
-					"<b>Configure additional owner</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.",
+					"<b>Configure additional owner</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other owners is OFF by default.",
 					userID,
 				),
 				ownerPermissionKeyboard(userID, permissions),
@@ -362,25 +375,17 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 			return true
 		}
 
-		parts := strings.SplitN(data, ":", 2)
-		userID, err := strconv.ParseInt(parts[1], 10, 64)
-		if err != nil || userID <= 0 || a.isMainOwner(userID) {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user.")
+		parts := strings.SplitN(data, ":", 3)
+		if len(parts) != 3 {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid action.")
 			return true
 		}
 
-		var permissions store.OwnerPermissions
-		if cq.Message != nil {
-			for _, row := range cq.Message.ReplyMarkup.InlineKeyboard {
-				for _, button := range row {
-					if strings.HasPrefix(button.CallbackData, "owner_perm:") {
-						p := strings.SplitN(button.CallbackData, ":", 3)
-						if len(p) == 3 && p[1] == parts[1] {
-							setOwnerPermission(&permissions, p[2], strings.HasPrefix(button.Text, "☑"))
-						}
-					}
-				}
-			}
+		userID, err1 := strconv.ParseInt(parts[1], 10, 64)
+		maskValue, err2 := strconv.ParseUint(parts[2], 10, 16)
+		if err1 != nil || err2 != nil || userID <= 0 || a.isMainOwner(userID) {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user or permissions.")
+			return true
 		}
 
 		if a.db == nil {
@@ -391,9 +396,9 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		owner := &store.AdditionalOwner{
+		owner := store.AdditionalOwner{
 			UserID:      userID,
-			Permissions: permissions,
+			Permissions: ownerPermissionsFromMask(uint16(maskValue)),
 			AddedBy:     cq.From.ID,
 			AddedAt:     time.Now(),
 		}
@@ -406,7 +411,7 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		_ = a.tg.AnswerCallbackQuery(cq.ID, "Additional owner saved.")
 
 		if cq.Message != nil {
-			_, _ = a.tg.EditMessageText(
+			_ = a.tg.EditMessageText(
 				cq.Message.Chat.ID,
 				cq.Message.MessageID,
 				fmt.Sprintf("Additional owner <code>%d</code> has been saved.", userID),
