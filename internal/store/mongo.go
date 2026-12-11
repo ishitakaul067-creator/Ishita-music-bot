@@ -34,6 +34,7 @@ type Store struct {
 	queueBackups      *mongo.Collection
 	cloneBots         *mongo.Collection
 	knownUsers        *mongo.Collection
+    additionalOwners  *mongo.Collection
 }
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -60,6 +61,7 @@ func Connect(uri string) (*Store, error) {
 		queueBackups:      db.Collection("queue_backups"),
 		cloneBots:         db.Collection("clone_bots"),
 		knownUsers:        db.Collection("known_users"),
+		additionalOwners:  db.Collection("additional_owners"),
 		sayMessages:       db.Collection("say_messages"),
 	}, nil
 }
@@ -571,5 +573,80 @@ func (s *Store) ClearLastSayCampaign(ctx context.Context) error {
 	_, err := s.sayMessages.DeleteOne(ctx, bson.M{"_id": "last"})
 	return err
 }
+type OwnerPermissions struct {
+    Moderation   bool `bson:"moderation"`
+    Say          bool `bson:"say"`
+    Broadcast    bool `bson:"broadcast"`
+    Premium      bool `bson:"premium"`
+    Clones       bool `bson:"clones"`
+    Live         bool `bson:"live"`
+    Maintenance  bool `bson:"maintenance"`
+    Stats        bool `bson:"stats"`
+    ManageOwners bool `bson:"manage_owners"`
+}
 
+type AdditionalOwner struct {
+    UserID      int64            `bson:"user_id"`
+    Username    string           `bson:"username,omitempty"`
+    FirstName   string           `bson:"first_name,omitempty"`
+    Permissions OwnerPermissions `bson:"permissions"`
+    AddedBy     int64            `bson:"added_by"`
+    AddedAt     time.Time        `bson:"added_at"`
+}
+
+
+// --- Additional owners ---
+
+func (s *Store) SaveAdditionalOwner(ctx context.Context, owner AdditionalOwner) error {
+    owner.AddedAt = time.Now()
+
+    _, err := s.additionalOwners.ReplaceOne(
+        ctx,
+        bson.M{"user_id": owner.UserID},
+        owner,
+        options.Replace().SetUpsert(true),
+    )
+    return err
+}
+
+func (s *Store) GetAdditionalOwner(ctx context.Context, userID int64) (*AdditionalOwner, error) {
+    var owner AdditionalOwner
+
+    err := s.additionalOwners.FindOne(
+        ctx,
+        bson.M{"user_id": userID},
+    ).Decode(&owner)
+
+    if err == mongo.ErrNoDocuments {
+        return nil, nil
+    }
+    if err != nil {
+        return nil, err
+    }
+
+    return &owner, nil
+}
+
+func (s *Store) RemoveAdditionalOwner(ctx context.Context, userID int64) error {
+    _, err := s.additionalOwners.DeleteOne(
+        ctx,
+        bson.M{"user_id": userID},
+    )
+    return err
+}
+
+func (s *Store) ListAdditionalOwners(ctx context.Context) ([]AdditionalOwner, error) {
+    cursor, err := s.additionalOwners.Find(ctx, bson.M{})
+    if err != nil {
+        return nil, err
+    }
+    defer cursor.Close(ctx)
+
+    var owners []AdditionalOwner
+    if err := cursor.All(ctx, &owners); err != nil {
+        return nil, err
+    }
+
+    return owners, nil
+}
 
