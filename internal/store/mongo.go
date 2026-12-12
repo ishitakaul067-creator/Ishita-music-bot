@@ -598,15 +598,17 @@ type AdditionalOwner struct {
 // --- Additional owners ---
 
 func (s *Store) SaveAdditionalOwner(ctx context.Context, owner AdditionalOwner) error {
-    owner.AddedAt = time.Now()
+	if owner.AddedAt.IsZero() {
+		owner.AddedAt = time.Now()
+	}
 
-    _, err := s.additionalOwners.ReplaceOne(
-        ctx,
-        bson.M{"user_id": owner.UserID},
-        owner,
-        options.Replace().SetUpsert(true),
-    )
-    return err
+	_, err := s.additionalOwners.ReplaceOne(
+		ctx,
+		bson.M{"user_id": owner.UserID},
+		owner,
+		options.Replace().SetUpsert(true),
+	)
+	return err
 }
 
 func (s *Store) GetAdditionalOwner(ctx context.Context, userID int64) (*AdditionalOwner, error) {
