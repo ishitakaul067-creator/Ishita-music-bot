@@ -48,6 +48,7 @@ type App struct {
 	db        *store.Store
 	log       *slog.Logger
 	ownerID     int64
+    ownerIDs map[int64]bool
     startedAt   time.Time
     botID       int64
     botUsername string
@@ -125,7 +126,7 @@ func main() {
 	}
 	port := getenv("PORT", "8000")
 	webhookURL := os.Getenv("WEBHOOK_URL")
-	ownerID, _ := strconv.ParseInt(getenv("OWNER_ID", "0"), 10, 64)
+	ownerIDs, ownerID := loadMainOwnerIDs()
 	mongoURI := os.Getenv("MONGO_URI")
 
 	// The music source and the playback engine both run inside this process.
@@ -159,6 +160,7 @@ func main() {
 		db:        db,
 		log:       log,
 		ownerID:   ownerID,
+		ownerIDs: ownerIDs,
 		startedAt: time.Now(),
 		broadcast: newBroadcastState(),
 		premium:   newPremiumCache(),
