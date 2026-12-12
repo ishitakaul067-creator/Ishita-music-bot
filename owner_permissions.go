@@ -97,15 +97,11 @@ func (a *App) requireOwnerPermission(m *telegram.Message, permission string) boo
 	if m == nil || m.From == nil {
 		return false
 	}
+
 	if a.hasOwnerPermission(m.From.ID, permission) {
 		return true
 	}
 
-	_, _ = a.tg.SendMessage(
-		m.Chat.ID,
-		"🔒 <b>You don't have permission to use this command.</b>",
-		nil,
-	)
 	return false
 }
 
