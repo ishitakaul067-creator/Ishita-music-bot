@@ -1414,3 +1414,264 @@ func isPublicCommand(cmd string) bool {
 	}
 	return false
 }
+
+const adminPageSize int64 = 10
+
+func (a *App) resolveUserID(value string) (int64, error) {
+	value = strings.TrimSpace(value)
+	value = strings.TrimPrefix(value, "@")
+
+	if id, err := strconv.ParseInt(value, 10, 64); err == nil {
+		return id, nil
+	}
+
+	if a.db == nil {
+		return 0, fmt.Errorf("database unavailable")
+	}
+
+	return a.db.FindKnownUserByUsername(context.Background(), value)
+}
+
+func (a *App) cmdPrime(m *telegram.Message, args string) {
+	if a.db == nil {
+		a.tg.SendMessage(m.Chat.ID, "Database is unavailable.", nil)
+		return
+	}
+
+	id, err := a.resolveUserID(args)
+	if err != nil || id <= 0 {
+		a.tg.SendMessage(m.Chat.ID, "Usage: /prime <user_id or username>", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := a.db.SavePremiumUser(ctx, id, m.From.ID); err != nil {
+		a.tg.SendMessage(m.Chat.ID, "Failed to add premium user: "+err.Error(), nil)
+		return
+	}
+
+	if a.premium != nil {
+		a.premium.add(id)
+	}
+
+	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("Premium enabled for user %d.", id), nil)
+}
+
+func (a *App) cmdUnprime(m *telegram.Message, args string) {
+	if a.db == nil {
+		a.tg.SendMessage(m.Chat.ID, "Database is unavailable.", nil)
+		return
+	}
+
+	id, err := a.resolveUserID(args)
+	if err != nil || id <= 0 {
+		a.tg.SendMessage(m.Chat.ID, "Usage: /unprime <user_id or username>", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := a.db.RemovePremiumUser(ctx, id); err != nil {
+		a.tg.SendMessage(m.Chat.ID, "Failed to remove premium: "+err.Error(), nil)
+		return
+	}
+
+	if a.premium != nil {
+		a.premium.remove(id)
+	}
+
+	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("Premium removed from user %d.", id), nil)
+}
+
+func (a *App) cmdCheckPrime(m *telegram.Message, args string) {
+	id, err := a.resolveUserID(args)
+	if err != nil || id <= 0 {
+		a.tg.SendMessage(m.Chat.ID, "Usage: /checkprime <user_id or username>", nil)
+		return
+	}
+
+	isPremium := a.premium != nil && a.premium.isPremium(id)
+
+	status := "Not Premium"
+	if isPremium {
+		status = "Premium"
+	}
+
+	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("User: %d\nStatus: %s", id, status), nil)
+}
+
+func (a *App) cmdUsers(m *telegram.Message, args string) {
+	a.sendUsersPage(m.Chat.ID, 0)
+}
+
+func (a *App) sendUsersPage(chatID int64, page int64) {
+	if a.db == nil {
+		a.tg.SendMessage(chatID, "Database is unavailable.", nil)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	total, err := a.db.CountKnownUsers(ctx)
+	if err != nil {
+		a.tg.SendMessage(chatID, "Could not load users: "+err.Error(), nil)
+		return
+	}
+
+	pages := (total + adminPageSize - 1) / adminPageSize
+	if pages == 0 {
+		pages = 1
+	}
+	if page < 0 {
+		page = 0
+	}
+	if page >= pages {
+		page = pages - 1
+	}
+
+	users, err := a.db.ListKnownUsers(ctx, page*adminPageSize, adminPageSize)
+	if err != nil {
+		a.tg.SendMessage(chatID, "Could not load users: "+err.Error(), nil)
+		return
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "Users: %d\nPage: %d/%d\n\n", total, page+1, pages)
+
+	for i, u := range users {
+		name := strings.TrimSpace(u.FirstName + " " + u.LastName)
+		if name == "" {
+			name = "Unknown"
+		}
+
+		fmt.Fprintf(&b, "%d. %s\nID: %d", page*adminPageSize+int64(i)+1, name, u.UserID)
+
+		if u.Username != "" {
+			fmt.Fprintf(&b, "\nUsername: @%s", u.Username)
+		}
+		b.WriteString("\n\n")
+	}
+
+	if len(users) == 0 {
+		b.WriteString("No users found.")
+	}
+
+	var kb telegram.InlineKeyboard
+	var nav []telegram.InlineButton
+
+	if page > 0 {
+		nav = append(nav, telegram.InlineButton{
+			Text: "⬅️ Previous",
+			CallbackData: fmt.Sprintf("users_page|%d", page-1),
+		})
+	}
+	if page+1 < pages {
+		nav = append(nav, telegram.InlineButton{
+			Text: "Next ➡️",
+			CallbackData: fmt.Sprintf("users_page|%d", page+1),
+		})
+	}
+	if len(nav) > 0 {
+		kb = append(kb, nav)
+	}
+
+	a.tg.SendMessage(chatID, b.String(), kb)
+}
+
+func (a *App) cbUsersPage(cq *telegram.CallbackQuery) {
+	parts := strings.SplitN(cq.Data, "|", 2)
+	if len(parts) != 2 {
+		a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
+		return
+	}
+
+	page, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || page < 0 {
+		a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
+		return
+	}
+
+	a.tg.AnswerCallbackQuery(cq.ID, "")
+	a.sendUsersPage(cq.Message.Chat.ID, page)
+}
+
+func (a *App) cbPremiumPage(cq *telegram.CallbackQuery) {
+	if a.db == nil {
+		a.tg.AnswerCallbackQuery(cq.ID, "Database unavailable.")
+		return
+	}
+
+	parts := strings.SplitN(cq.Data, "|", 2)
+	if len(parts) != 2 {
+		a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
+		return
+	}
+
+	page, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || page < 0 {
+		a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	users, err := a.db.ListPremiumUsers(ctx)
+	if err != nil {
+		a.tg.AnswerCallbackQuery(cq.ID, "Could not load premium users.")
+		return
+	}
+
+	total := int64(len(users))
+	pages := (total + adminPageSize - 1) / adminPageSize
+	if pages == 0 {
+		pages = 1
+	}
+	if page >= pages {
+		page = pages - 1
+	}
+
+	start := page * adminPageSize
+	end := start + adminPageSize
+	if end > total {
+		end = total
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "Premium Users: %d\nPage: %d/%d\n\n", total, page+1, pages)
+
+	for i := start; i < end; i++ {
+		fmt.Fprintf(&b, "%d. %d\n", i+1, users[i])
+	}
+
+	if total == 0 {
+		b.WriteString("No premium users found.")
+	}
+
+	var kb telegram.InlineKeyboard
+	var nav []telegram.InlineButton
+
+	if page > 0 {
+		nav = append(nav, telegram.InlineButton{
+			Text: "⬅️ Previous",
+			CallbackData: fmt.Sprintf("premium_page|%d", page-1),
+		})
+	}
+	if page+1 < pages {
+		nav = append(nav, telegram.InlineButton{
+			Text: "Next ➡️",
+			CallbackData: fmt.Sprintf("premium_page|%d", page+1),
+		})
+	}
+	if len(nav) > 0 {
+		kb = append(kb, nav)
+	}
+
+	a.tg.AnswerCallbackQuery(cq.ID, "")
+	a.tg.EditMessageText(cq.Message.Chat.ID, cq.Message.MessageID, b.String(), kb)
+}
+
