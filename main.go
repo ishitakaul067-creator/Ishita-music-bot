@@ -26,8 +26,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-    "sync/atomic"
-    "syscall"   
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/core/ytdlp"
@@ -41,17 +41,17 @@ import (
 )
 
 type App struct {
-	tg        *telegram.Client
-	router    *playrouter.Router
-	yt        *ytapi.Client
-	queue     *queue.Manager
-	db        *store.Store
-	log       *slog.Logger
+	tg          *telegram.Client
+	router      *playrouter.Router
+	yt          *ytapi.Client
+	queue       *queue.Manager
+	db          *store.Store
+	log         *slog.Logger
 	ownerID     int64
-    ownerIDs map[int64]bool
-    startedAt   time.Time
-    botID       int64
-    botUsername string
+	ownerIDs    map[int64]bool
+	startedAt   time.Time
+	botID       int64
+	botUsername string
 
 	// Clone-bot support (see clone.go). isClone marks an App that speaks
 	// through a user-supplied token rather than the main one.
@@ -82,10 +82,11 @@ type App struct {
 	// copy here keeps that property while still making the button useful.
 	pendingMu   sync.Mutex
 	pendingPlay map[int64]queue.Song
-	maintenance atomic.Bool
-	offline atomic.Bool
-    maintenanceMu sync.Mutex
-    maintenanceLast map[int64]time.Time
+
+	maintenance     atomic.Bool
+	offline         atomic.Bool
+	maintenanceMu   sync.Mutex
+	maintenanceLast map[int64]time.Time
 }
 
 // rememberPendingPlay parks song as chatID's resume target.
@@ -160,7 +161,7 @@ func main() {
 		db:        db,
 		log:       log,
 		ownerID:   ownerID,
-		ownerIDs: ownerIDs,
+		ownerIDs:  ownerIDs,
 		startedAt: time.Now(),
 		broadcast: newBroadcastState(),
 		premium:   newPremiumCache(),
@@ -180,7 +181,7 @@ func main() {
 	addToGroupURL = "https://t.me/" + me.Username + "?startgroup=true"
 	app.router.SetBotID(strconv.FormatInt(me.ID, 10))
 	app.botID = me.ID
-    app.botUsername = me.Username
+	app.botUsername = me.Username
 	log.Info("bot identified", "username", me.Username)
 	app.assistants = newAssistantGuard(app.tg, app.router, log)
 	app.promo = newPromoter(app.tg)
@@ -273,10 +274,12 @@ func cookiesFile(path string) string {
 	}
 	f, err := os.CreateTemp("", "cookies-*.txt")
 	if err != nil {
+		slog.Warn("couldn't create cookies temp file", "err", err)
 		return ""
 	}
 	defer f.Close()
 	if _, err := f.WriteString(text); err != nil {
+		slog.Warn("couldn't write cookies temp file", "err", err)
 		return ""
 	}
 	return f.Name()
@@ -325,23 +328,21 @@ func (a *App) processUpdate(u telegram.Update) {
 			u.Message.From != nil {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			
-err := a.db.SaveKnownUser(
-	ctx,
-	u.Message.From.ID,
-	u.Message.Chat.ID,
-	u.Message.From.FirstName,
-	u.Message.From.LastName,
-	u.Message.From.Username,
-)
-cancel()
+			err := a.db.SaveKnownUser(
+				ctx,
+				u.Message.From.ID,
+				u.Message.Chat.ID,
+				u.Message.From.FirstName,
+				u.Message.From.LastName,
+				u.Message.From.Username,
+			)
+			cancel()
 
-if err != nil {
-	a.log.Debug("SaveKnownUser failed",
-		"user_id", u.Message.From.ID,
-		"err", err)
-}
-
+			if err != nil {
+				a.log.Debug("SaveKnownUser failed",
+					"user_id", u.Message.From.ID,
+					"err", err)
+			}
 		}
 
 		if !a.isClone {
@@ -378,7 +379,7 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
-    text := strings.TrimSpace(m.Text)
+	text := strings.TrimSpace(m.Text)
 	if text == "" {
 		text = strings.TrimSpace(m.Caption)
 	}
@@ -392,20 +393,22 @@ func (a *App) handleMessage(m *telegram.Message) {
 		cmd = cmd[:at]
 	}
 	args := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
-	isOwner := m.From != nil && a.ownerID != 0 && m.From.ID == a.ownerID
 
-if !isOwner && isPublicCommand(cmd) {
-	if a.maintenance.Load() {
-		a.sendMaintenanceReply(m)
-		return
+	// Owners and anyone holding the "maintenance" permission keep working
+	// while the bot is in maintenance or switched off.
+	isOwner := m.From != nil && a.isMainOwner(m.From.ID)
+	canBypass := isOwner || (m.From != nil && a.hasOwnerPermission(m.From.ID, "maintenance"))
+
+	if !canBypass && isPublicCommand(cmd) {
+		if a.maintenance.Load() {
+			a.sendMaintenanceReply(m)
+			return
+		}
+		if a.offline.Load() {
+			a.sendOwnerOfflineReply(m)
+			return
+		}
 	}
-
-	if a.offline.Load() {
-		a.sendOwnerOfflineReply(m)
-		return
-	}
-}
-
 
 	// Throttle before doing any work. Ported from the Python bot's
 	// check_abuse: per user, four commands per six seconds. Anything past
@@ -422,24 +425,24 @@ if !isOwner && isPublicCommand(cmd) {
 
 	// Keep owner-only commands available on the main bot only.
 	if a.isClone {
-    switch cmd {
-    case "/broadcast", "/bstatus", "/bcancel",
-        "/dbroadcast", "/say", "/dsay",
-        "/prime", "/unprime", "/checkprime",
-        "/live", "/clones", "/maintenance", "/resetclones",
-        "/off", "/on",
-        "/owner", "/addowner", "/removeowner", "/owners":
-        return
-    }
-}
+		switch cmd {
+		case "/broadcast", "/bstatus", "/bcancel",
+			"/dbroadcast", "/say", "/dsay",
+			"/prime", "/unprime", "/checkprime",
+			"/live", "/clones", "/maintenance", "/resetclones",
+			"/off", "/on",
+			"/owner", "/addowner", "/removeowner", "/owners":
+			return
+		}
+	}
 
-    switch cmd {
-    case "/maintenance":
-        a.cmdMaintenance(m, args)
-    case "/off":
-        a.cmdOffline(m, true)
-    case "/on":
-        a.cmdOffline(m, false)
+	switch cmd {
+	case "/maintenance":
+		a.cmdMaintenance(m, args)
+	case "/off":
+		a.cmdOffline(m, true)
+	case "/on":
+		a.cmdOffline(m, false)
 	case "/clone":
 		a.cmdClone(m, args)
 	case "/unclone":
@@ -491,11 +494,17 @@ if !isOwner && isPublicCommand(cmd) {
 	case "/tmute":
 		a.cmdTmute(m, args)
 	case "/prime":
-		a.cmdPrime(m, args)
-    case "/unprime":
-        a.cmdUnprime(m, args)
-    case "/checkprime":
-        a.cmdCheckPrime(m, args)
+		if a.requireOwnerPermission(m, "premium") {
+			a.cmdPrime(m, args)
+		}
+	case "/unprime":
+		if a.requireOwnerPermission(m, "premium") {
+			a.cmdUnprime(m, args)
+		}
+	case "/checkprime":
+		if a.requireOwnerPermission(m, "premium") {
+			a.cmdCheckPrime(m, args)
+		}
 	case "/broadcast":
 		a.cmdBroadcast(m, args)
 	case "/bstatus":
@@ -509,44 +518,44 @@ if !isOwner && isPublicCommand(cmd) {
 	case "/dsay":
 		a.cmdDSay(m)
 	case "/groups":
-        a.cmdGroups(m, args)
-    case "/user":
-        a.cmdUser(m, args)
-    case "/users":
-		a.cmdUsers(m, args)
+		a.cmdGroups(m, args)
+	case "/user":
+		a.cmdUser(m, args)
+	case "/users":
+		if a.requireOwnerPermission(m, "stats") {
+			a.cmdUsers(m, args)
+		}
 	case "/live":
 		a.cmdLive(m)
 	case "/owner":
-        a.cmdOwner(m)
-    case "/addowner":
-        a.cmdAddOwner(m)
-    case "/removeowner":
-        a.cmdRemoveOwner(m)
-    case "/owners":
-        a.cmdOwners(m)
-
+		a.cmdOwner(m)
+	case "/addowner":
+		a.cmdAddOwner(m)
+	case "/removeowner":
+		a.cmdRemoveOwner(m)
+	case "/owners":
+		a.cmdOwners(m)
 	}
 }
 
-
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 	if a.handleOwnerCallback(cq) {
-    return
-}
+		return
+	}
 	if (a.maintenance.Load() || a.offline.Load()) &&
-		(cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID) {
+		(cq.From == nil || !a.hasOwnerPermission(cq.From.ID, "maintenance")) {
 		_ = a.tg.AnswerCallbackQuery(
 			cq.ID,
 			"⚠️ Bot is currently offline. Please try again later.",
 		)
 		return
 	}
-    
 
-if cq.Message == nil {
-    return
-}
+	if cq.Message == nil {
+		return
+	}
 	chatID := cq.Message.Chat.ID
+
 	switch {
 	case cq.Data == "skip", cq.Data == "stop", cq.Data == "pause", cq.Data == "resume":
 		// Same rule as the typed commands — the player card's buttons are
@@ -556,33 +565,31 @@ if cq.Message == nil {
 			return
 		}
 		switch cq.Data {
-    case "skip":
-     a.cmdSkip(chatID, actorOf(cq.From))
-    case "stop":
-     a.cmdStop(chatID, actorOf(cq.From))
-    case "pause":
-      a.cmdPause(chatID, actorOf(cq.From))
-    case "resume":
-      a.cmdResume(chatID, actorOf(cq.From))
-}
+		case "skip":
+			a.cmdSkip(chatID, actorOf(cq.From))
+		case "stop":
+			a.cmdStop(chatID, actorOf(cq.From))
+		case "pause":
+			a.cmdPause(chatID, actorOf(cq.From))
+		case "resume":
+			a.cmdResume(chatID, actorOf(cq.From))
+		}
 	case cq.Data == "add_to_playlist":
 		a.cbAddToPlaylist(cq)
-    case cq.Data == "play_playlist":
-        a.cbPlayPlaylist(cq)
+	case cq.Data == "play_playlist":
+		a.cbPlayPlaylist(cq)
 	case strings.HasPrefix(cq.Data, "playlist_page|"):
-    a.cbPlaylistPage(cq)
-
-case strings.HasPrefix(cq.Data, "users_page|"):
-    if cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID {
-        return
-    }
-    a.cbUsersPage(cq)
-
-case strings.HasPrefix(cq.Data, "premium_page|"):
-    if cq.From == nil || a.ownerID == 0 || cq.From.ID != a.ownerID {
-        return
-    }
-    a.cbPremiumPage(cq)
+		a.cbPlaylistPage(cq)
+	case strings.HasPrefix(cq.Data, "users_page|"):
+		if !a.requireCallbackPermission(cq, "stats") {
+			return
+		}
+		a.cbUsersPage(cq)
+	case strings.HasPrefix(cq.Data, "premium_page|"):
+		if !a.requireCallbackPermission(cq, "premium") {
+			return
+		}
+		a.cbPremiumPage(cq)
 	case strings.HasPrefix(cq.Data, "playlist_detail|"):
 		a.cbPlaylistDetail(cq)
 	case strings.HasPrefix(cq.Data, "play_song|"):
@@ -613,7 +620,6 @@ case strings.HasPrefix(cq.Data, "premium_page|"):
 		// keyboard; tapping it just reports where the track is, as an
 		// alert, rather than doing anything.
 		_ = a.tg.AnswerCallbackQuery(cq.ID, a.progressText(chatID))
-		return
 	case cq.Data == "assistant_added":
 		a.cbAssistantAdded(cq)
 	case cq.Data == "show_help":
@@ -627,13 +633,13 @@ case strings.HasPrefix(cq.Data, "premium_page|"):
 	case cq.Data == "help_util":
 		a.cbHelpPage(cq, helpUtilText)
 	case cq.Data == "go_back":
-        a.cbGoBack(cq)
-    case cq.Data == "playlist_back":
-        if cq.From == nil {
-            return
-        }
-        a.sendPlaylistPage(chatID, 0, cq.From.ID)
-    }
+		a.cbGoBack(cq)
+	case cq.Data == "playlist_back":
+		if cq.From == nil {
+			return
+		}
+		a.sendPlaylistPage(chatID, 0, cq.From.ID)
+	}
 }
 
 func (a *App) cmdStart(m *telegram.Message) {
@@ -1024,10 +1030,9 @@ func (a *App) cmdSkip(chatID int64, actor string) {
 	a.startPlayback(chatID, processing, next)
 }
 
-// cmdStopGuarded is /stop as a plain command in a group: main-music-rx
-// requires the caller be a chat admin for this specific path (unlike the
-// "stop" inline button, which doesn't re-check — matches the Python bot's
-// own asymmetry between stop_handler and the callback handler).
+// cmdStopGuarded is /stop as a plain command in a group: it requires the
+// caller to be a chat admin. The "stop" inline button is checked separately
+// in handleCallback via requireControlAdminCallback.
 func (a *App) cmdStopGuarded(m *telegram.Message) {
 	if m.Chat.Type == "group" || m.Chat.Type == "supergroup" {
 		if m.From == nil {
@@ -1198,17 +1203,20 @@ func (a *App) replaceMessage(chatID int64, processing *telegram.SentMessage, tex
 	_, _ = a.tg.SendMessage(chatID, text, kb)
 }
 
+// htmlReplacer is built once; strings.Replacer is safe for concurrent use.
+var htmlReplacer = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
 func htmlEscape(s string) string {
-	replacer := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-	return replacer.Replace(s)
+	return htmlReplacer.Replace(s)
 }
-// notifyOwner alerts the owner about private messages, bot mentions,
-// and replies to this bot in groups.
+
+// notifyOwner alerts every configured owner about private messages, bot
+// mentions, and replies to this bot in groups.
 func (a *App) notifyOwner(m *telegram.Message) {
-	if m == nil || m.From == nil || a.ownerID == 0 {
+	if m == nil || m.From == nil || len(a.ownerIDs) == 0 {
 		return
 	}
-	if m.From.IsBot || m.From.ID == a.ownerID {
+	if m.From.IsBot || a.isMainOwner(m.From.ID) {
 		return
 	}
 
@@ -1300,12 +1308,16 @@ func (a *App) notifyOwner(m *telegram.Message) {
 	b.WriteString(htmlEscape(content))
 	b.WriteString("</blockquote>")
 
-	_, err := a.tg.SendMessage(a.ownerID, b.String(), nil)
-	if err != nil {
-		a.log.Warn("owner notification failed", "err", err)
+	// Map iteration order is random, so owners may be notified in any
+	// order; every configured owner still gets the message.
+	for ownerID := range a.ownerIDs {
+		if _, err := a.tg.SendMessage(ownerID, b.String(), nil); err != nil {
+			a.log.Warn("owner notification failed",
+				"owner_id", ownerID,
+				"err", err)
+		}
 	}
 }
-
 
 func (a *App) sendMaintenanceReply(m *telegram.Message) {
 	key := m.Chat.ID
@@ -1334,19 +1346,14 @@ func (a *App) sendMaintenanceReply(m *telegram.Message) {
 }
 
 func (a *App) cmdMaintenance(m *telegram.Message, args string) {
-	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Owner only.", nil)
+	if !a.requireOwnerPermission(m, "maintenance") {
 		return
 	}
 
 	switch strings.ToLower(strings.TrimSpace(args)) {
 	case "on":
 		a.maintenance.Store(true)
-		_, _ = a.tg.SendMessage(
-			m.Chat.ID,
-			"🔴 <b>Maintenance Mode ENABLED.</b>",
-			nil,
-		)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔴 <b>Maintenance Mode ENABLED.</b>", nil)
 
 	case "off":
 		a.maintenance.Store(false)
@@ -1355,34 +1362,25 @@ func (a *App) cmdMaintenance(m *telegram.Message, args string) {
 		a.maintenanceLast = make(map[int64]time.Time)
 		a.maintenanceMu.Unlock()
 
-		_, _ = a.tg.SendMessage(
-			m.Chat.ID,
-			"🟢 <b>Maintenance Mode DISABLED.</b>",
-			nil,
-		)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🟢 <b>Maintenance Mode DISABLED.</b>", nil)
 
 	default:
-		_, _ = a.tg.SendMessage(
-			m.Chat.ID,
-			"Usage:\n<code>/maintenance on</code>\n<code>/maintenance off</code>",
-			nil,
-		)
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"Usage:\n<code>/maintenance on</code>\n<code>/maintenance off</code>", nil)
 	}
 }
+
 func (a *App) cmdOffline(m *telegram.Message, enabled bool) {
-	if m.From == nil || a.ownerID == 0 || m.From.ID != a.ownerID {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Owner only.", nil)
+	if !a.requireOwnerPermission(m, "maintenance") {
 		return
 	}
 
 	a.offline.Store(enabled)
 
 	if enabled {
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"🔴 <b>Bot is now OFF.</b>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔴 <b>Bot is now OFF.</b>", nil)
 	} else {
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"🟢 <b>Bot is back ONLINE.</b>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🟢 <b>Bot is back ONLINE.</b>", nil)
 	}
 }
 
@@ -1392,6 +1390,10 @@ func (a *App) sendOwnerOfflineReply(m *telegram.Message) {
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, msg, nil)
 }
+
+// isPublicCommand reports whether cmd is available to ordinary users, and
+// so should be blocked while the bot is in maintenance or switched off.
+// Owner-only commands (/prime, /broadcast, ...) are deliberately absent.
 func isPublicCommand(cmd string) bool {
 	switch cmd {
 	case "/start",
@@ -1407,8 +1409,7 @@ func isPublicCommand(cmd string) bool {
 		"/playlist",
 		"/ban", "/unban",
 		"/kick",
-		"/mute", "/unmute", "/tmute",
-		"/prime":
+		"/mute", "/unmute", "/tmute":
 		return true
 	}
 	return false
