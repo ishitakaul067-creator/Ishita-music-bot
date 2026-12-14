@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sort"
 	"strconv"
@@ -511,16 +512,37 @@ func (s *Store) FindKnownUserByUsername(ctx context.Context, username string) (i
 	username = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(username, "@")))
 
 	var doc struct {
-        UserID int64 `bson:"user_id"`
-}
+		UserID int64 `bson:"user_id"`
+	}
 
 	err := s.knownUsers.FindOne(ctx, bson.M{"username": username}).Decode(&doc)
 	if err != nil {
+		if err == mongo.ErrNoDocuments {
+			return 0, fmt.Errorf("user not found")
+		}
 		return 0, err
 	}
+
 	return doc.UserID, nil
 }
 
+func (s *Store) FindKnownUserByID(ctx context.Context, userID int64) (*KnownUser, error) {
+    var user KnownUser
+
+    err := s.knownUsers.FindOne(
+        ctx,
+        bson.M{"user_id": userID},
+    ).Decode(&user)
+
+    if err == mongo.ErrNoDocuments {
+        return nil, nil
+    }
+    if err != nil {
+        return nil, err
+    }
+
+    return &user, nil
+}
 
 
 // --- Last /say message tracking ---
