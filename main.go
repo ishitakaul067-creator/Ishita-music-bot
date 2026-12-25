@@ -473,6 +473,10 @@ func (a *App) handleMessage(m *telegram.Message) {
 		if !a.isClone {
 			a.cmdNSFW(m, args)
 		}
+	case "/report":
+		if !a.isClone {
+			a.cmdReport(m)
+		}
 	case "/play":
 		a.cmdPlay(m, args)
 	case "/skip", "/next":
