@@ -55,10 +55,10 @@ func helpCmd(cmd, desc string) string {
 var helpMusicText = "🎵 <b>ᴍᴜsɪᴄ &amp; ᴘʟᴀʏʙᴀᴄᴋ</b>\n" +
 	helpCmd("/play &lt;song name or URL&gt;", "Play a song (YouTube/Spotify/Resso/Apple Music/SoundCloud).") +
 	helpCmd("/queue", "Show the queue, with per-song play-now and remove buttons.") +
-	helpCmd("/skip", "Skip the currently playing song.") +
-	helpCmd("/pause", "Pause the current stream.") +
-	helpCmd("/resume", "Resume a paused stream.") +
-	helpCmd("/stop</code> or <code>/end", "Stop playback and clear the queue. <i>(Admins only)</i>")
+	helpCmd("/skip", "Skip the current song. <i>(Admins only in groups)</i>.") +
+	helpCmd("/pause", "Pause playback. <i>(Admins only in groups)</i>.") +
+	helpCmd("/resume", "Resume playback. <i>(Admins only in groups)</i>.") +
+	helpCmd("/stop</code> or <code>/end", "Stop playback and clear the queue. <i>(Admins only in groups)</i>")
 
 var helpAdminText = "🛡️ <b>ᴀᴅᴍɪɴ &amp; ᴍᴏᴅᴇʀᴀᴛɪᴏɴ</b> <i>(admins only)</i>\n" +
 	helpCmd("/mute @user", "Mute a user indefinitely.") +
@@ -67,7 +67,7 @@ var helpAdminText = "🛡️ <b>ᴀᴅᴍɪɴ &amp; ᴍᴏᴅᴇʀᴀᴛɪᴏɴ<
 	helpCmd("/kick @user", "Kick (ban + unban) a user immediately.") +
 	helpCmd("/ban @user", "Ban a user.") +
 	helpCmd("/unban @user", "Unban a previously banned user.") +
-	helpCmd("/nsfw on/off", "Enable or disable the group adult-text and known adult-link filter.") +
+	helpCmd("/nsfw on/off", "Admins can change the group filter; it automatically checks member text and known adult links.") +
 	helpCmd("/report", "Anyone can reply to a suspicious message with /report; it goes to the moderation team.")
 
 var helpPlaylistText = "✨ <b>ᴘʟᴀʏʟɪsᴛ</b>\n" +
