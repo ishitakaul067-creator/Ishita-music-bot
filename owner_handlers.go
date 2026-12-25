@@ -131,16 +131,27 @@ func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.In
 }
 
 func ownerPermissionSummary(p store.OwnerPermissions) string {
+	icons := map[string]string{
+		"moderation": "🛡️",
+		"say": "💬",
+		"broadcast": "📢",
+		"premium": "💎",
+		"clones": "🤖",
+		"live": "🎵",
+		"maintenance": "⚙️",
+		"stats": "📊",
+		"manage_owners": "👑",
+	}
 	var granted []string
 	for _, option := range ownerPermissionOptions {
 		if ownerPermissionValue(p, option.Key) {
-			granted = append(granted, option.Label)
+			granted = append(granted, fmt.Sprintf("✦ %s <b><i>%s</i></b>", icons[option.Key], option.Label))
 		}
 	}
 	if len(granted) == 0 {
-		return "None"
+		return "<b><i>— No permissions —</i></b>"
 	}
-	return strings.Join(granted, ", ")
+	return strings.Join(granted, "\n")
 }
 
 // /owner
@@ -252,7 +263,7 @@ func (a *App) adminListContent(ctx context.Context, page int) (string, telegram.
 	}
 	if name == "" { name = "Name unavailable" }
 	if username == "" { username = "Not available" } else { username = "@" + username }
-	body := fmt.Sprintf("<b>Admins</b> · %d/%d\n\n<b>%s</b>\nID: <code>%d</code>\nUsername: %s\n\n<b>Permissions</b>\n%s",
+	body := fmt.Sprintf("<b><i>👑 Admins · %d/%d</i></b>\n\n<b><i>💜 %s</i></b>\n- <b><i>🆔 ID:</i></b> <code>%d</code>\n- <b><i>🔹 Username:</i></b> <i>%s</i>\n\n<b><i>⚡ Permissions</i></b>\n%s",
 		page+1, len(owners), name, o.UserID, username, ownerPermissionSummary(o.Permissions))
 	var kb telegram.InlineKeyboard
 	var nav []telegram.InlineButton
