@@ -39,7 +39,7 @@ func (a *App) requireGroupAdmin(m *telegram.Message) bool {
 }
 
 func mentionHTML(userID int64) string {
-	return fmt.Sprintf(`<a href="tg://user?id=%d">%d</a>`, userID, userID)
+	return fmt.Sprintf(`<a href="tg://id?id=%d">%d</a>`, userID, userID)
 }
 
 func (a *App) cmdBan(m *telegram.Message, args string) {
@@ -268,11 +268,10 @@ func (a *App) cmdGroups(m *telegram.Message, args string) {
 	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
 }
 
-// cmdUser shows information about a Telegram user.
-
-// Usage: /user 123456789, reply with /user, or /user @username
-func (a *App) cmdUser(m *telegram.Message, args string) {
-	if !a.requireOwnerPermission(m, "stats") {
+// cmdID shows the sender or a replied-to Telegram user ID and available profile details.
+// Usage: /id, reply with /id, /id 123456789, or /id @username
+func (a *App) cmdID(m *telegram.Message, args string) {
+	if m == nil || m.From == nil {
 		return
 	}
 
@@ -296,11 +295,20 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 		isBot = u.IsBot
 		detailsAvailable = true
 
+	} else if args == "" {
+		u := m.From
+		id = u.ID
+		firstName = u.FirstName
+		lastName = u.LastName
+		username = u.Username
+		isBot = u.IsBot
+		detailsAvailable = true
+
 	} else if strings.HasPrefix(args, "@") {
 		chat, err := a.tg.GetChatByUsername(strings.TrimPrefix(args, "@"))
 		if err != nil {
 			_, _ = a.tg.SendMessage(m.Chat.ID,
-				"❌ Couldn't find that user. Try replying to their message with /user.", nil)
+				"❌ Couldn't find that user. Try replying to their message with /id.", nil)
 			return
 		}
 
@@ -316,7 +324,7 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 
 	} else {
 		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"Usage:\n/user 123456789\n/user @username\nReply to a user's message with /user", nil)
+			"Usage:\n/id 123456789\n/id @username\nReply to a user's message with /id", nil)
 		return
 	}
 
