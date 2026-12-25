@@ -34,7 +34,7 @@ var fontAlphabets = []fontAlphabet{
 	{"Parenthesized", "", "⒜⒝⒞⒟⒠⒡⒢⒣⒤⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵", ""},
 	{"Squared", "🄰🄱🄲🄳🄴🄵🄶🄷🄸🄹🄺🄻🄼🄽🄾🄿🅀🅁🅂🅃🅄🅅🅆🅇🅈🅉", "", ""},
 	{"Negative Squared", "🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩", "", ""},
-	{"Negative Circled", "🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿", "", ""},
+	{"Underline", "", "abcdefghijklmnopqrstuvwxyz", ""},
 	{"Admin Notification", "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ", "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ", ""},
 }
 
@@ -49,6 +49,9 @@ func transformFont(input string, font fontAlphabet) string {
 			b.WriteRune(lower[r-'a'])
 		case r >= '0' && r <= '9' && len(digits) == 10:
 			b.WriteRune(digits[r-'0'])
+		case font.name == "Underline" && r != ' ':
+			b.WriteRune(r)
+			b.WriteRune('\u0332')
 		case font.name == "Fullwidth" && r >= 33 && r <= 126:
 			b.WriteRune(r + 0xFEE0)
 		case font.name == "Fullwidth" && r == ' ':
