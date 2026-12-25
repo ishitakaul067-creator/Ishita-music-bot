@@ -59,7 +59,6 @@ func (a *App) cmdReset(m *telegram.Message) {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 
-		projectID := envOrDefault("RAILWAY_PROJECT_ID", defaultRailwayProjectID)
 		environmentID := envOrDefault("RAILWAY_ENVIRONMENT_ID", defaultRailwayEnvironmentID)
 		serviceID := envOrDefault("RAILWAY_SERVICE_ID", defaultRailwayServiceID)
 
