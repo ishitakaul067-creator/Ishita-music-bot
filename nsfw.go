@@ -78,6 +78,35 @@ func isAdultContent(text string, entities []telegram.MessageEntity) bool {
 	return adultTextPattern.MatchString(text) || containsAdultLink(text, entities)
 }
 
+// notifyOwnersAboutAdminViolation alerts configured owners when a group admin posts
+// content caught by the safety filter. The original is copied before deletion.
+func (a *App) notifyOwnersAboutAdminViolation(m *telegram.Message, memberStatus string) {
+	if m == nil || m.From == nil || len(a.ownerIDs) == 0 {
+		return
+	}
+	name := strings.TrimSpace(m.From.FirstName + " " + m.From.LastName)
+	if name == "" {
+		name = "Unknown"
+	}
+	link := messagePermalink(m.Chat, m.MessageID)
+	for ownerID := range a.ownerIDs {
+		header := fmt.Sprintf(
+			"⚠️ <b>Admin safety alert</b>\n\n📍 Group: %s\n👤 Admin: <a href=\"tg://user?id=%d\">%s</a>\n🛡️ Role: <b>%s</b>\n📝 Message ID: <code>%d</code>",
+			htmlEscape(m.Chat.Title), m.From.ID, htmlEscape(name), htmlEscape(memberStatus), m.MessageID,
+		)
+		if link != "" {
+			header += fmt.Sprintf("\n🔎 <a href=\"%s\">See message</a>", htmlEscape(link))
+		}
+		if _, err := a.tg.SendMessage(ownerID, header, nil); err != nil {
+			a.log.Warn("could not send admin safety alert", "owner_id", ownerID, "err", err)
+			continue
+		}
+		if _, err := a.tg.CopyMessageWithResult(ownerID, m.Chat.ID, m.MessageID); err != nil {
+			a.log.Warn("could not copy admin violation to owner", "owner_id", ownerID, "err", err)
+		}
+	}
+}
+
 // moderateAdultContent applies the lightweight text/link filter. Telegram's
 // Bot API does not expose image contents for classification, so uncaptioned
 // photos/videos are not claimed to be scanned here.
@@ -104,6 +133,18 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 	}
 	if !isAdultContent(text, append(append([]telegram.MessageEntity(nil), m.Entities...), m.CaptionEntities...)) {
 		return false
+	}
+
+	// Admins are covered by the same filter. If an admin triggers it, alert
+	// the configured owners and forward a copy for review before deletion.
+	if member, err := a.tg.GetChatMember(m.Chat.ID, m.From.ID); err == nil && member != nil {
+		if member.Status == "creator" || member.Status == "administrator" {
+			role := "Admin"
+			if member.Status == "creator" {
+				role = "Owner"
+			}
+			a.notifyOwnersAboutAdminViolation(m, role)
+		}
 	}
 
 	err := a.tg.DeleteMessage(m.Chat.ID, m.MessageID)
