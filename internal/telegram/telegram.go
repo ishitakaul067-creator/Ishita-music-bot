@@ -211,7 +211,6 @@ type SentMessage struct {
 // send passes that id instead, so the picture is never uploaded twice. key
 // names the picture (one id is kept per key).
 func (c *Client) SendCachedPhoto(chatID int64, key string, data []byte, caption string, kb InlineKeyboard) (*SentMessage, error) {
-	caption = styleMessageHTML(caption)
 	c.photoMu.Lock()
 	id := c.photoIDs[key]
 	c.photoMu.Unlock()
@@ -226,7 +225,7 @@ func (c *Client) SendCachedPhoto(chatID int64, key string, data []byte, caption 
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	_ = mw.WriteField("chat_id", strconv.FormatInt(chatID, 10))
-	_ = mw.WriteField("caption", caption)
+	_ = mw.WriteField("caption", styleMessageHTML(caption))
 	_ = mw.WriteField("parse_mode", "HTML")
 	if kb != nil {
 		markup, err := json.Marshal(map[string]any{"inline_keyboard": kb})
