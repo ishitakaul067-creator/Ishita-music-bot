@@ -233,7 +233,7 @@ func (a *App) adminListContent(ctx context.Context, page int) (string, telegram.
 	if len(owners) == 0 { return "No admins found.", nil, nil }
 	if page < 0 { page = 0 }; if page >= len(owners) { page = len(owners)-1 }
 	o := owners[page]
-	name := strings.TrimSpace(o.FirstName + " " + o.LastName)
+	name := strings.TrimSpace(o.FirstName)
 	username := strings.TrimPrefix(o.Username, "@")
 	if name == "" || username == "" {
 		if known, e := a.db.FindKnownUserByID(ctx, o.UserID); e == nil && known != nil {
@@ -246,7 +246,6 @@ func (a *App) adminListContent(ctx context.Context, page int) (string, telegram.
 			if name == "" { name = strings.TrimSpace(chat.FirstName + " " + chat.LastName) }
 			if username == "" { username = strings.TrimPrefix(chat.Username, "@") }
 			if o.FirstName == "" { o.FirstName = chat.FirstName }
-			if o.LastName == "" { o.LastName = chat.LastName }
 			if o.Username == "" { o.Username = chat.Username }
 			_ = a.db.SaveAdditionalOwner(ctx, o)
 		}
