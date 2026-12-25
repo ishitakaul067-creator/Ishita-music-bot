@@ -1342,12 +1342,25 @@ func (a *App) notifyOwner(m *telegram.Message) {
 	b.WriteString(htmlEscape(content))
 	b.WriteString("</blockquote>")
 
-	// Map iteration order is random, so owners may be notified in any
-	// order; every configured owner still gets the message.
-	for ownerID := range a.ownerIDs {
-		if _, err := a.tg.SendMessage(ownerID, b.String(), nil); err != nil {
+	// Private-message notifications can be routed to a dedicated owner
+	// inbox group. Leave the variable empty to keep the existing owner DMs.
+	destinations := a.ownerIDs
+	if isPrivate {
+		if raw := strings.TrimSpace(os.Getenv("OWNER_INBOX_CHAT_ID")); raw != "" {
+			chatID, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || chatID >= 0 {
+				a.log.Warn("OWNER_INBOX_CHAT_ID must be a negative Telegram group ID", "value", raw)
+			} else {
+				destinations = map[int64]bool{chatID: true}
+			}
+		}
+	}
+
+	// Map iteration order is random; every configured destination is notified.
+	for destinationID := range destinations {
+		if _, err := a.tg.SendMessage(destinationID, b.String(), nil); err != nil {
 			a.log.Warn("owner notification failed",
-				"owner_id", ownerID,
+				"destination_id", destinationID,
 				"err", err)
 		}
 	}
