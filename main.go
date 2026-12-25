@@ -1769,7 +1769,6 @@ func (a *App) buildPremiumPage(page int64) (string, telegram.InlineKeyboard, err
 			i+1,
 			userID,
 			htmlEscape(name),
-			htmlEscape(name),
 			htmlEscape(username),
 			userID,
 		)
