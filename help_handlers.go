@@ -68,7 +68,8 @@ var helpAdminText = "🛡️ <b>ᴀᴅᴍɪɴ &amp; ᴍᴏᴅᴇʀᴀᴛɪᴏɴ<
 	helpCmd("/ban @user", "Ban a user.") +
 	helpCmd("/unban @user", "Unban a previously banned user.") +
 	helpCmd("/nsfw on/off", "Admins can change the group filter; it automatically checks member text and known adult links.") +
-	helpCmd("/report", "Anyone can reply to a suspicious message with /report; it goes to the moderation team.")
+	helpCmd("/report", "Anyone can reply to a suspicious message with /report; it goes to the moderation team.") +
+	helpCmd("/audit [1-50]", "Authorized staff can review recent admin, moderation and group-safety actions.")
 
 var helpPlaylistText = "✨ <b>ᴘʟᴀʏʟɪsᴛ</b>\n" +
 	helpCmd("/playlist", "View your saved songs — tap any one to play or remove it.") +
@@ -81,7 +82,8 @@ var helpUtilText = "🔍 <b>ᴜᴛɪʟɪᴛʏ &amp; ᴇxᴛʀᴀs</b>\n" +
 	helpCmd("/info", "Show detailed user info; reply to a user or use /info <ID or @username>.") +
 	helpCmd("/clear", "Clear the entire queue. <i>(Admins only)</i>") +
 	helpCmd("/clone &lt;bot token&gt;", "Run your own copy of this bot. Send it to me in private.") +
-	helpCmd("/start", "Show the home screen.")
+	helpCmd("/start", "Show the home screen.") +
+	helpCmd("/stats", "Authorized staff can view a live snapshot of users, groups, premium accounts, clones and active queues.")
 
 func (a *App) cbShowHelp(cq *telegram.CallbackQuery) {
 	a.editCard(cq, helpMenuText, helpMenuKeyboard())
