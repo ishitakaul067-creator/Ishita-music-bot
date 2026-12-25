@@ -351,6 +351,11 @@ func (a *App) processUpdate(u telegram.Update) {
 
 		a.handleMessage(u.Message)
 
+	case u.ChatJoinRequest != nil:
+		if !a.isClone {
+			a.handleJoinRequest(u.ChatJoinRequest)
+		}
+
 	case u.CallbackQuery != nil:
 		if u.CallbackQuery.Message != nil {
 			a.clones.remember(u.CallbackQuery.Message.Chat.ID, a)
@@ -453,6 +458,12 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdResetClones(m)
 	case "/start":
 		a.cmdStart(m)
+	case "/banner":
+		a.cmdJoinBanner(m)
+	case "/bannerlist":
+		a.cmdJoinBannerList(m)
+	case "/removebanner":
+		a.cmdRemoveJoinBanners(m)
 	case "/play":
 		a.cmdPlay(m, args)
 	case "/skip", "/next":
@@ -539,6 +550,10 @@ func (a *App) handleMessage(m *telegram.Message) {
 }
 
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
+	if strings.HasPrefix(cq.Data, "jr_verify:") {
+		a.cbVerifyJoinRequest(cq)
+		return
+	}
 	if a.handleOwnerCallback(cq) {
 		return
 	}
