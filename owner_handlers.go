@@ -130,6 +130,19 @@ func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.In
 	return keyboard
 }
 
+func ownerPermissionSummary(p store.OwnerPermissions) string {
+	var granted []string
+	for _, option := range ownerPermissionOptions {
+		if ownerPermissionValue(p, option.Key) {
+			granted = append(granted, option.Label)
+		}
+	}
+	if len(granted) == 0 {
+		return "None"
+	}
+	return strings.Join(granted, ", ")
+}
+
 // /owner
 func (a *App) cmdOwner(m *telegram.Message) {
 	if m == nil || m.From == nil {
@@ -143,7 +156,10 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		"Manage additional owners and their permissions.\n\n" +
 		"/addowner USER_ID - Add an owner\n" +
 		"/removeowner USER_ID - Remove an owner\n" +
-		"/owners - List additional owners"
+		"/owners - List additional owners\n" +
+		"/editowner USER_ID - Edit an owner\n" +
+		"/report - Reports are delivered to main owners\n" +
+		"/reload - Refresh bot commands, premium cache and webhook"
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
 }
@@ -248,15 +264,50 @@ func (a *App) cmdOwners(m *telegram.Message) {
 
 		fmt.Fprintf(
 			&out,
-			"%d. %s\nID: <code>%d</code>\nUsername: %s\n\n",
+			"%d. %s\nID: <code>%d</code>\nUsername: %s\nPermissions: %s\n\n",
 			i+1,
 			name,
 			owner.UserID,
 			username,
+			ownerPermissionSummary(owner.Permissions),
 		)
 	}
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
+}
+
+// /editowner USER_ID
+func (a *App) cmdEditOwner(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.requireOwnerPermission(m, "manage_owners") {
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
+		return
+	}
+	args := strings.Fields(m.Text)
+	if len(args) < 2 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/editowner USER_ID</code>", nil)
+		return
+	}
+	userID, err := strconv.ParseInt(args[1], 10, 64)
+	if err != nil || userID <= 0 || a.isMainOwner(userID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID. Main-owner permissions cannot be edited.", nil)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	owner, err := a.db.GetAdditionalOwner(ctx, userID)
+	cancel()
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not load this owner.", nil)
+		return
+	}
+	if owner == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "This user is not an additional owner. Use /addowner first.", nil)
+		return
+	}
+	text := fmt.Sprintf("<b>Edit owner permissions</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to keep or change.", userID)
+	_, _ = a.tg.SendMessage(m.Chat.ID, text, ownerPermissionKeyboard(userID, owner.Permissions))
 }
 
 // /removeowner USER_ID
@@ -396,19 +447,27 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		owner := store.AdditionalOwner{
-			UserID:      userID,
-			Permissions: ownerPermissionsFromMask(uint16(maskValue)),
-			AddedBy:     cq.From.ID,
-			AddedAt:     time.Now(),
+		permissions := ownerPermissionsFromMask(uint16(maskValue))
+		owner, lookupErr := a.db.GetAdditionalOwner(ctx, userID)
+		if lookupErr != nil {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not load owner record.")
+			return true
 		}
+		if owner == nil {
+			owner = &store.AdditionalOwner{
+				UserID:  userID,
+				AddedBy: cq.From.ID,
+				AddedAt: time.Now(),
+			}
+		}
+		owner.Permissions = permissions
 
-		if err := a.db.SaveAdditionalOwner(ctx, owner); err != nil {
+		if err := a.db.SaveAdditionalOwner(ctx, *owner); err != nil {
 			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not save owner.")
 			return true
 		}
 
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Additional owner saved.")
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Owner permissions saved.")
 
 		if cq.Message != nil {
 			_ = a.tg.EditMessageText(

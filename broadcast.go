@@ -39,7 +39,7 @@ func newBroadcastState() *broadcastState {
 }
 
 func (a *App) cmdBroadcast(m *telegram.Message, args string) {
-	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") {
 		return
 	}
 	if a.db == nil {
@@ -268,7 +268,7 @@ done:
 }
 
 func (a *App) cmdBroadcastStatus(m *telegram.Message) {
-	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") {
 		return
 	}
 
@@ -293,7 +293,7 @@ func (a *App) cmdBroadcastStatus(m *telegram.Message) {
 }
 
 func (a *App) cmdBroadcastCancel(m *telegram.Message) {
-	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") {
 		return
 	}
 
@@ -316,7 +316,7 @@ func (a *App) cmdBroadcastCancel(m *telegram.Message) {
 }
 
 func (a *App) cmdDBroadcast(m *telegram.Message) {
-	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") {
 		return
 	}
 	if a.db == nil {
@@ -398,7 +398,7 @@ func shiftSayCaptionEntities(caption string, entities []telegram.MessageEntity, 
 
 
 func (a *App) cmdSay(m *telegram.Message, args string) {
-	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "say") {
 		return
 	}
 	if a.db == nil {
@@ -596,7 +596,7 @@ func (a *App) cmdSay(m *telegram.Message, args string) {
 }
 
 func (a *App) cmdDSay(m *telegram.Message) {
-	if a.ownerID == 0 || m.From == nil || m.From.ID != a.ownerID {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "say") {
 		return
 	}
 	if a.db == nil {

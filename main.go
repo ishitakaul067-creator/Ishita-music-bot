@@ -351,6 +351,11 @@ func (a *App) processUpdate(u telegram.Update) {
 
 		a.handleMessage(u.Message)
 
+	case u.ChatJoinRequest != nil:
+		if !a.isClone {
+			a.handleJoinRequest(u.ChatJoinRequest)
+		}
+
 	case u.CallbackQuery != nil:
 		if u.CallbackQuery.Message != nil {
 			a.clones.remember(u.CallbackQuery.Message.Chat.ID, a)
@@ -379,6 +384,9 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
+	if a.moderateAdultContent(m) {
+		return
+	}
 	text := strings.TrimSpace(m.Text)
 	if text == "" {
 		text = strings.TrimSpace(m.Caption)
@@ -429,9 +437,9 @@ func (a *App) handleMessage(m *telegram.Message) {
 		case "/broadcast", "/bstatus", "/bcancel",
 			"/dbroadcast", "/say", "/dsay",
 			"/prime", "/unprime", "/checkprime",
-			"/live", "/clones", "/maintenance", "/resetclones",
+			"/live", "/clones", "/maintenance", "/resetclones", "/reload",
 			"/off", "/on",
-			"/owner", "/addowner", "/removeowner", "/owners":
+			"/owner", "/addowner", "/editowner", "/removeowner", "/owners":
 			return
 		}
 	}
@@ -451,8 +459,24 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdClones(m)
 	case "/resetclones":
 		a.cmdResetClones(m)
+	case "/reload":
+		a.cmdReload(m)
 	case "/start":
 		a.cmdStart(m)
+	case "/banner":
+		a.cmdJoinBanner(m)
+	case "/bannerlist":
+		a.cmdJoinBannerList(m)
+	case "/removebanner":
+		a.cmdRemoveJoinBanners(m)
+	case "/nsfw":
+		if !a.isClone {
+			a.cmdNSFW(m, args)
+		}
+	case "/report":
+		if !a.isClone {
+			a.cmdReport(m)
+		}
 	case "/play":
 		a.cmdPlay(m, args)
 	case "/skip", "/next":
@@ -505,6 +529,10 @@ func (a *App) handleMessage(m *telegram.Message) {
 		if a.requireOwnerPermission(m, "premium") {
 			a.cmdCheckPrime(m, args)
 		}
+	case "/primelist":
+		if a.requireOwnerPermission(m, "premium") {
+			a.cmdPrimeList(m)
+		}
 	case "/broadcast":
 		a.cmdBroadcast(m, args)
 	case "/bstatus":
@@ -531,6 +559,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdOwner(m)
 	case "/addowner":
 		a.cmdAddOwner(m)
+	case "/editowner":
+		a.cmdEditOwner(m)
 	case "/removeowner":
 		a.cmdRemoveOwner(m)
 	case "/owners":
@@ -539,6 +569,10 @@ func (a *App) handleMessage(m *telegram.Message) {
 }
 
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
+	if strings.HasPrefix(cq.Data, "jr_verify:") {
+		a.cbVerifyJoinRequest(cq)
+		return
+	}
 	if a.handleOwnerCallback(cq) {
 		return
 	}
@@ -1438,9 +1472,19 @@ func (a *App) cmdPrime(m *telegram.Message, args string) {
 		return
 	}
 
+	if strings.TrimSpace(args) == "" {
+		const help = "<b>💎 Premium Commands</b>\n\n" +
+			"<code>/prime &lt;user_id or username&gt;</code> — Enable premium access\n" +
+			"<code>/unprime &lt;user_id or username&gt;</code> — Remove premium access\n" +
+			"<code>/checkprime &lt;user_id or username&gt;</code> — Check premium status\n" +
+			"<code>/primelist</code> — View all premium members"
+		_, _ = a.tg.SendMessage(m.Chat.ID, help, nil)
+		return
+	}
+
 	id, err := a.resolveUserID(args)
 	if err != nil || id <= 0 {
-		a.tg.SendMessage(m.Chat.ID, "Usage: /prime <user_id or username>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /prime <user_id or username>", nil)
 		return
 	}
 
@@ -1456,7 +1500,7 @@ func (a *App) cmdPrime(m *telegram.Message, args string) {
 		a.premium.add(id)
 	}
 
-	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("Premium enabled for user %d.", id), nil)
+	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("💎✨ Premium access enabled for <code>%d</code>.", id), nil)
 }
 
 func (a *App) cmdUnprime(m *telegram.Message, args string) {
@@ -1483,7 +1527,7 @@ func (a *App) cmdUnprime(m *telegram.Message, args string) {
 		a.premium.remove(id)
 	}
 
-	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("Premium removed from user %d.", id), nil)
+	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🌙 Premium access removed from <code>%d</code>.", id), nil)
 }
 
 func (a *App) cmdCheckPrime(m *telegram.Message, args string) {
@@ -1495,12 +1539,12 @@ func (a *App) cmdCheckPrime(m *telegram.Message, args string) {
 
 	isPremium := a.premium != nil && a.premium.isPremium(id)
 
-	status := "Not Premium"
+	status := "Not Premium 🌙"
 	if isPremium {
-		status = "Premium"
+		status = "Premium 💎✨"
 	}
 
-	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("User: %d\nStatus: %s", id, status), nil)
+	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("💫 <b>Premium Status</b>\nUser: <code>%d</code>\nStatus: %s", id, status), nil)
 }
 
 func (a *App) cmdUsers(m *telegram.Message, args string) {
@@ -1599,79 +1643,88 @@ func (a *App) cbUsersPage(cq *telegram.CallbackQuery) {
 	a.sendUsersPage(cq.Message.Chat.ID, page)
 }
 
-func (a *App) cbPremiumPage(cq *telegram.CallbackQuery) {
+func (a *App) cmdPrimeList(m *telegram.Message) {
+	if m == nil {
+		return
+	}
 	if a.db == nil {
-		a.tg.AnswerCallbackQuery(cq.ID, "Database unavailable.")
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Premium database is unavailable.", nil)
 		return
 	}
-
-	parts := strings.SplitN(cq.Data, "|", 2)
-	if len(parts) != 2 {
-		a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
+	text, keyboard, err := a.buildPremiumPage(0)
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Couldn't load the premium list.", nil)
 		return
 	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, text, keyboard)
+}
 
-	page, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || page < 0 {
-		a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
-		return
+func (a *App) buildPremiumPage(page int64) (string, telegram.InlineKeyboard, error) {
+	if a.db == nil {
+		return "", nil, fmt.Errorf("database unavailable")
 	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-
 	users, err := a.db.ListPremiumUsers(ctx)
 	if err != nil {
-		a.tg.AnswerCallbackQuery(cq.ID, "Could not load premium users.")
-		return
+		return "", nil, err
 	}
-
 	total := int64(len(users))
 	pages := (total + adminPageSize - 1) / adminPageSize
 	if pages == 0 {
 		pages = 1
 	}
+	if page < 0 {
+		page = 0
+	}
 	if page >= pages {
 		page = pages - 1
 	}
-
-	start := page * adminPageSize
-	end := start + adminPageSize
+	start, end := page*adminPageSize, (page+1)*adminPageSize
 	if end > total {
 		end = total
 	}
-
 	var b strings.Builder
-	fmt.Fprintf(&b, "Premium Users: %d\nPage: %d/%d\n\n", total, page+1, pages)
-
+	fmt.Fprintf(&b, "💎 <b>Premium Club</b>\n✨ Members: <b>%d</b>\n📄 Page: <b>%d/%d</b>\n\n", total, page+1, pages)
 	for i := start; i < end; i++ {
-		fmt.Fprintf(&b, "%d. %d\n", i+1, users[i])
+		fmt.Fprintf(&b, "💠 %d. <code>%d</code>\n", i+1, users[i])
 	}
-
 	if total == 0 {
-		b.WriteString("No premium users found.")
+		b.WriteString("🌙 No premium members yet.")
 	}
-
 	var kb telegram.InlineKeyboard
 	var nav []telegram.InlineButton
-
 	if page > 0 {
-		nav = append(nav, telegram.InlineButton{
-			Text: "⬅️ Previous",
-			CallbackData: fmt.Sprintf("premium_page|%d", page-1),
-		})
+		nav = append(nav, telegram.InlineButton{Text: "⬅️ Previous", CallbackData: fmt.Sprintf("premium_page|%d", page-1)})
 	}
 	if page+1 < pages {
-		nav = append(nav, telegram.InlineButton{
-			Text: "Next ➡️",
-			CallbackData: fmt.Sprintf("premium_page|%d", page+1),
-		})
+		nav = append(nav, telegram.InlineButton{Text: "Next ➡️", CallbackData: fmt.Sprintf("premium_page|%d", page+1)})
 	}
 	if len(nav) > 0 {
 		kb = append(kb, nav)
 	}
-
-	a.tg.AnswerCallbackQuery(cq.ID, "")
-	a.tg.EditMessageText(cq.Message.Chat.ID, cq.Message.MessageID, b.String(), kb)
+	return b.String(), kb, nil
 }
 
+func (a *App) cbPremiumPage(cq *telegram.CallbackQuery) {
+	if cq == nil || cq.Message == nil {
+		return
+	}
+	parts := strings.SplitN(cq.Data, "|", 2)
+	if len(parts) != 2 {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
+		return
+	}
+	page, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || page < 0 {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid page.")
+		return
+	}
+	text, keyboard, err := a.buildPremiumPage(page)
+	if err != nil {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not load premium users.")
+		return
+	}
+	_ = a.tg.AnswerCallbackQuery(cq.ID, "")
+	_ = a.tg.EditMessageText(cq.Message.Chat.ID, cq.Message.MessageID, text, keyboard)
+}

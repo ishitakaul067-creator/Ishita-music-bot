@@ -35,7 +35,10 @@ type Store struct {
 	queueBackups      *mongo.Collection
 	cloneBots         *mongo.Collection
 	knownUsers        *mongo.Collection
-    additionalOwners  *mongo.Collection
+	additionalOwners  *mongo.Collection
+	joinBanners       *mongo.Collection
+	joinRequests      *mongo.Collection
+	chatSafety        *mongo.Collection
 }
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -63,6 +66,9 @@ func Connect(uri string) (*Store, error) {
 		cloneBots:         db.Collection("clone_bots"),
 		knownUsers:        db.Collection("known_users"),
 		additionalOwners:  db.Collection("additional_owners"),
+		joinBanners:       db.Collection("join_request_banners"),
+		joinRequests:      db.Collection("join_requests"),
+		chatSafety:        db.Collection("chat_safety_settings"),
 		sayMessages:       db.Collection("say_messages"),
 	}, nil
 }
@@ -674,3 +680,85 @@ func (s *Store) ListAdditionalOwners(ctx context.Context) ([]AdditionalOwner, er
     return owners, nil
 }
 
+
+
+// --- Join-request welcome banners and verification tokens ---
+
+type JoinRequestRecord struct {
+	Token      string `bson:"_id"`
+	ChatID     int64  `bson:"chat_id"`
+	UserID     int64  `bson:"user_id"`
+	UserChatID int64  `bson:"user_chat_id"`
+	CreatedAt  int64  `bson:"created_at"`
+}
+
+func (s *Store) AddJoinBanner(ctx context.Context, fileID string) error {
+	_, err := s.joinBanners.UpdateOne(ctx, bson.M{"_id": fileID},
+		bson.M{"$setOnInsert": bson.M{"file_id": fileID, "created_at": time.Now().Unix()}},
+		options.Update().SetUpsert(true))
+	return err
+}
+
+func (s *Store) ListJoinBanners(ctx context.Context) ([]string, error) {
+	cur, err := s.joinBanners.Find(ctx, bson.M{}, options.Find().SetProjection(bson.M{"file_id": 1}))
+	if err != nil { return nil, err }
+	defer cur.Close(ctx)
+	var docs []struct { FileID string `bson:"file_id"` }
+	if err := cur.All(ctx, &docs); err != nil { return nil, err }
+	out := make([]string, 0, len(docs))
+	for _, d := range docs { if d.FileID != "" { out = append(out, d.FileID) } }
+	return out, nil
+}
+
+func (s *Store) ClearJoinBanners(ctx context.Context) (int64, error) {
+	result, err := s.joinBanners.DeleteMany(ctx, bson.M{})
+	if err != nil { return 0, err }
+	return result.DeletedCount, nil
+}
+
+func (s *Store) SaveJoinRequest(ctx context.Context, request JoinRequestRecord) error {
+	_, err := s.joinRequests.ReplaceOne(ctx, bson.M{"_id": request.Token}, request, options.Replace().SetUpsert(true))
+	return err
+}
+
+func (s *Store) GetJoinRequest(ctx context.Context, token string) (*JoinRequestRecord, error) {
+	var request JoinRequestRecord
+	err := s.joinRequests.FindOne(ctx, bson.M{"_id": token}).Decode(&request)
+	if err == mongo.ErrNoDocuments { return nil, nil }
+	if err != nil { return nil, err }
+	return &request, nil
+}
+
+func (s *Store) DeleteJoinRequest(ctx context.Context, token string) error {
+	_, err := s.joinRequests.DeleteOne(ctx, bson.M{"_id": token})
+	return err
+}
+
+
+// --- Per-chat safety settings ---
+
+// NSFW filtering is enabled by default for group chats. A stored false value
+// is an explicit admin opt-out; missing records therefore remain protected.
+func (s *Store) SetNSFWEnabled(ctx context.Context, chatID int64, enabled bool) error {
+	_, err := s.chatSafety.UpdateOne(ctx, bson.M{"_id": chatID},
+		bson.M{"$set": bson.M{"nsfw_enabled": enabled, "updated_at": time.Now().Unix()}},
+		options.Update().SetUpsert(true))
+	return err
+}
+
+func (s *Store) GetNSFWEnabled(ctx context.Context, chatID int64) (bool, error) {
+	var doc struct {
+		Enabled *bool `bson:"nsfw_enabled"`
+	}
+	err := s.chatSafety.FindOne(ctx, bson.M{"_id": chatID}).Decode(&doc)
+	if err == mongo.ErrNoDocuments {
+		return true, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	if doc.Enabled == nil {
+		return true, nil
+	}
+	return *doc.Enabled, nil
+}
