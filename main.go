@@ -432,7 +432,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 			"/dbroadcast", "/say", "/dsay",
 			"/prime", "/unprime", "/checkprime",
 			"/live", "/clones", "/maintenance", "/resetclones", "/reset",
-			"/off", "/on",
+			"/off", "/on", "/bottoken",
 			"/owner", "/addowner", "/editowner", "/removeowner", "/owners":
 			return
 		}
@@ -451,6 +451,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdUnclone(m, args)
 	case "/clones":
 		a.cmdClones(m)
+	case "/bottoken":
+		a.cmdBotToken(m)
 	case "/resetclones":
 		a.cmdResetClones(m)
 	case "/reset":
