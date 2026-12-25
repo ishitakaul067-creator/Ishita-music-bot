@@ -15,7 +15,7 @@ import (
 )
 
 const joinRequestSupportURL = "https://t.me/eeshuu"
-const joinRequestUpdatesURL = "https://t.me/+8QQ3OerAPQtlMTVl"
+const joinRequestUpdatesURL = "https://t.me/+kxJesA4s3CViOTll"
 
 func newJoinRequestToken() (string, error) {
 	b := make([]byte, 16)
