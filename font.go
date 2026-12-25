@@ -31,6 +31,7 @@ var fontAlphabets = []fontAlphabet{
 	{"Circled", "ⒶⒷⒸⒹⒺⒻⒼⒽⒾⒿⓀⓁⓂⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏ", "ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ", "⓪①②③④⑤⑥⑦⑧⑨"},
 	{"Fullwidth", "ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺ", "ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ", "０１２３４５６７８９"},
 	{"Small Caps", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ", ""},
+	{"Admin Notification", "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ", "ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ", ""},
 }
 
 func transformFont(input string, font fontAlphabet) string {
@@ -60,7 +61,7 @@ func (a *App) cmdFont(m *telegram.Message, args string) {
 		return
 	}
 	if m.ReplyToMessage == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "↩️ Reply to a text message, then use /font 1 to /font 15. Without a reply, nothing will be changed.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "↩️ Reply to a text message, then use /font 1 to /font 16. Without a reply, nothing will be changed.", nil)
 		return
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(args))
@@ -93,8 +94,8 @@ func (a *App) cmdFonts(m *telegram.Message) {
 		return
 	}
 	var b strings.Builder
-	b.WriteString("✦ 15 FONT STYLES\n")
-	b.WriteString("Reply to any text and use /font 1 to /font 15.\n\n")
+	b.WriteString("✦ 16 FONT STYLES\n")
+	b.WriteString("Reply to any text and use /font 1 to /font 16.\n\n")
 	for i, f := range fontAlphabets {
 		fmt.Fprintf(&b, "%02d · %s\n%s\n\n",
 			i+1, f.name, htmlEscape(transformFont("Ishita Music 123", f)))
