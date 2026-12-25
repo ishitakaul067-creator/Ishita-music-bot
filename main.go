@@ -498,6 +498,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdPing(m.Chat.ID)
 	case "/font":
 		a.cmdFont(m, args)
+	case "/fonts":
+		a.cmdFonts(m)
 	case "/help":
 		a.cmdHelp(m.Chat.ID)
 	case "/playlist":
@@ -1481,7 +1483,7 @@ func isPublicCommand(cmd string) bool {
 		"/clear",
 		"/ping",
 		"/help",
-		"/playlist", "/font",
+		"/playlist", "/font", "/fonts",
 		"/id", "/info", "/report",
 		"/ban", "/unban",
 		"/kick",
