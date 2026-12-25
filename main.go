@@ -564,7 +564,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 	// Add a real, clickable Telegram user tag after every recognised command.
 	// This is deliberately separate from ordinary mentions: Telegram resolves
 	// tg://user?id links to the sender's profile even when they have no username.
-	if isBotCommand(cmd) {
+	if isBotCommand(cmd) && cmd != "/id" {
 		a.sendCommandTag(m)
 	}
 }
