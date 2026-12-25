@@ -38,6 +38,7 @@ type Store struct {
 	additionalOwners  *mongo.Collection
 	joinBanners       *mongo.Collection
 	joinRequests      *mongo.Collection
+	chatSafety        *mongo.Collection
 }
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -67,6 +68,7 @@ func Connect(uri string) (*Store, error) {
 		additionalOwners:  db.Collection("additional_owners"),
 		joinBanners:       db.Collection("join_request_banners"),
 		joinRequests:      db.Collection("join_requests"),
+		chatSafety:        db.Collection("chat_safety_settings"),
 		sayMessages:       db.Collection("say_messages"),
 	}, nil
 }
@@ -730,4 +732,33 @@ func (s *Store) GetJoinRequest(ctx context.Context, token string) (*JoinRequestR
 func (s *Store) DeleteJoinRequest(ctx context.Context, token string) error {
 	_, err := s.joinRequests.DeleteOne(ctx, bson.M{"_id": token})
 	return err
+}
+
+
+// --- Per-chat safety settings ---
+
+// NSFW filtering is enabled by default for group chats. A stored false value
+// is an explicit admin opt-out; missing records therefore remain protected.
+func (s *Store) SetNSFWEnabled(ctx context.Context, chatID int64, enabled bool) error {
+	_, err := s.chatSafety.UpdateOne(ctx, bson.M{"_id": chatID},
+		bson.M{"$set": bson.M{"nsfw_enabled": enabled, "updated_at": time.Now().Unix()}},
+		options.Update().SetUpsert(true))
+	return err
+}
+
+func (s *Store) GetNSFWEnabled(ctx context.Context, chatID int64) (bool, error) {
+	var doc struct {
+		Enabled *bool `bson:"nsfw_enabled"`
+	}
+	err := s.chatSafety.FindOne(ctx, bson.M{"_id": chatID}).Decode(&doc)
+	if err == mongo.ErrNoDocuments {
+		return true, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	if doc.Enabled == nil {
+		return true, nil
+	}
+	return *doc.Enabled, nil
 }
