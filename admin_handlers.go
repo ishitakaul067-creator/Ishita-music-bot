@@ -331,11 +331,14 @@ func (a *App) cmdID(m *telegram.Message, args string) {
 	var out strings.Builder
 
 	out.WriteString("<b>User Information</b>\n\n")
-	fmt.Fprintf(&out, "ID: <code>%d</code>\n", id)
+	fmt.Fprintf(&out, "User ID: <code>%d</code>\n", id)
 
 	if detailsAvailable {
-		fmt.Fprintf(&out, "First name: %s\n", htmlEscape(firstName))
-		fmt.Fprintf(&out, "Last name: %s\n", htmlEscape(lastName))
+		fullName := strings.TrimSpace(firstName + " " + lastName)
+		if fullName == "" {
+			fullName = "Unavailable"
+		}
+		fmt.Fprintf(&out, "Name: %s\n", htmlEscape(fullName))
 
 		if username != "" {
 			fmt.Fprintf(&out, "Username: @%s\n", htmlEscape(username))
@@ -346,8 +349,7 @@ func (a *App) cmdID(m *telegram.Message, args string) {
 		fmt.Fprintf(&out, "Bot account: %t", isBot)
 	} else {
 		out.WriteString(
-			"First name: Unavailable\n" +
-				"Last name: Unavailable\n" +
+			"Name: Unavailable\n" +
 				"Username: Unavailable\n" +
 				"Bot account: Unknown\n\n" +
 				"<i>Only the Telegram user ID was provided. " +
