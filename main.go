@@ -1472,9 +1472,19 @@ func (a *App) cmdPrime(m *telegram.Message, args string) {
 		return
 	}
 
+	if strings.TrimSpace(args) == "" {
+		const help = "<b>💎 Premium Commands</b>\n\n" +
+			"<code>/prime &lt;user_id or username&gt;</code> — Enable premium access\n" +
+			"<code>/unprime &lt;user_id or username&gt;</code> — Remove premium access\n" +
+			"<code>/checkprime &lt;user_id or username&gt;</code> — Check premium status\n" +
+			"<code>/primelist</code> — View all premium members"
+		_, _ = a.tg.SendMessage(m.Chat.ID, help, nil)
+		return
+	}
+
 	id, err := a.resolveUserID(args)
 	if err != nil || id <= 0 {
-		a.tg.SendMessage(m.Chat.ID, "Usage: /prime <user_id or username>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /prime <user_id or username>", nil)
 		return
 	}
 
