@@ -87,3 +87,17 @@ func fontList() string {
 	}
 	return strings.TrimSpace(b.String())
 }
+
+func (a *App) cmdFonts(m *telegram.Message) {
+	if m == nil {
+		return
+	}
+	var b strings.Builder
+	b.WriteString("<b>✦ 15 FONT STYLES</b>\n")
+	b.WriteString("<i>Reply to any text and use /font 1 to /font 15.</i>\n\n")
+	for i, f := range fontAlphabets {
+		fmt.Fprintf(&b, "<b>%02d · %s</b>\n<code>%s</code>\n\n",
+			i+1, f.name, htmlEscape(transformFont("Ishita Music 123", f)))
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, b.String(), nil)
+}
