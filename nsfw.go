@@ -106,6 +106,36 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 		return false
 	}
 
+	// If a group administrator posts flagged content, preserve a copy and
+	// alert the configured bot owners before the original message is removed.
+	if member, memberErr := a.tg.GetChatMember(m.Chat.ID, m.From.ID); memberErr == nil &&
+		member != nil && (member.Status == "creator" || member.Status == "administrator") {
+		group := m.Chat.Title
+		if group == "" {
+			group = "Group"
+		}
+		name := strings.TrimSpace(m.From.FirstName + " " + m.From.LastName)
+		if name == "" {
+			name = "Unknown"
+		}
+		alert := fmt.Sprintf(
+			"⚠️ <b>Administrator safety alert</b>\n\n📍 Group: %s\n👤 Admin: <a href=\"tg://user?id=%d\">%s</a> (<code>%d</code>)\n📝 Message ID: <code>%d</code>",
+			htmlEscape(group), m.From.ID, htmlEscape(name), m.From.ID, m.MessageID,
+		)
+		if link := messagePermalink(m.Chat, m.MessageID); link != "" {
+			alert += fmt.Sprintf("\n🔎 <a href=\"%s\">See message</a>", htmlEscape(link))
+		}
+		for ownerID := range a.ownerIDs {
+			if _, sendErr := a.tg.SendMessage(ownerID, alert, nil); sendErr != nil {
+				a.log.Warn("could not send administrator safety alert", "owner_id", ownerID, "err", sendErr)
+				continue
+			}
+			if _, copyErr := a.tg.CopyMessageWithResult(ownerID, m.Chat.ID, m.MessageID); copyErr != nil {
+				a.log.Warn("could not copy administrator violation", "owner_id", ownerID, "err", copyErr)
+			}
+		}
+	}
+
 	err := a.tg.DeleteMessage(m.Chat.ID, m.MessageID)
 	if err != nil {
 		a.log.Warn("could not remove adult-content message; check delete-message permission", "chat_id", m.Chat.ID, "message_id", m.MessageID, "err", err)
