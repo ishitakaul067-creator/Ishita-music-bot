@@ -68,7 +68,7 @@ var helpAdminText = "🛡️ <b>ᴀᴅᴍɪɴ &amp; ᴍᴏᴅᴇʀᴀᴛɪᴏɴ<
 	helpCmd("/ban @user", "Ban a user.") +
 	helpCmd("/unban @user", "Unban a previously banned user.") +
 	helpCmd("/nsfw on/off", "Enable or disable the group adult-text and known adult-link filter.") +
-	helpCmd("/report", "Reply to a suspicious message with /report to send it to the moderation team.")
+	helpCmd("/report", "Anyone can reply to a suspicious message with /report; it goes to the moderation team.")
 
 var helpPlaylistText = "✨ <b>ᴘʟᴀʏʟɪsᴛ</b>\n" +
 	helpCmd("/playlist", "View your saved songs — tap any one to play or remove it.") +
@@ -77,6 +77,7 @@ var helpPlaylistText = "✨ <b>ᴘʟᴀʏʟɪsᴛ</b>\n" +
 
 var helpUtilText = "🔍 <b>ᴜᴛɪʟɪᴛʏ &amp; ᴇxᴛʀᴀs</b>\n" +
 	helpCmd("/ping", "Check the bot's response time and uptime.") +
+	helpCmd("/id", "Show your Telegram ID, or reply to someone with /id to see theirs.") +
 	helpCmd("/clear", "Clear the entire queue. <i>(Admins only)</i>") +
 	helpCmd("/clone &lt;bot token&gt;", "Run your own copy of this bot. Send it to me in private.") +
 	helpCmd("/start", "Show the home screen.")
