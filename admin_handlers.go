@@ -336,7 +336,7 @@ func (a *App) cmdID(m *telegram.Message, args string) {
 		if groupName == "" {
 			groupName = "Group"
 		}
-		fmt.Fprintf(&out, "<b>Group</b>: %s\\n<b>Group ID</b>: <code>%d</code>\\n\\n", htmlEscape(groupName), m.Chat.ID)
+		fmt.Fprintf(&out, "<b>Group</b>: %s\n<b>Group ID</b>: <code>%d</code>\n\n", htmlEscape(groupName), m.Chat.ID)
 	}
 	if detailsAvailable {
 		fullName := strings.TrimSpace(firstName + " " + lastName)
