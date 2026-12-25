@@ -20,7 +20,7 @@ RUN curl -sL "https://github.com/pytgcalls/ntgcalls/releases/download/v2.2.5/ntg
     && cp /tmp/ntgcalls/lib/libntgcalls.a internal/core/vc/ntgcalls/lib/libntgcalls.a \
     && rm -rf /tmp/ntgcalls /tmp/ntgcalls.zip
 
-RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-w -s" -o /app/bin/kustmusic .
+RUN mkdir -p /app/bin && CGO_ENABLED=1 GOOS=linux go build -ldflags="-w -s" -o /app/bin/kustmusic .
 
 FROM python:3.12-slim AS runtime
 
