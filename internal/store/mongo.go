@@ -35,7 +35,9 @@ type Store struct {
 	queueBackups      *mongo.Collection
 	cloneBots         *mongo.Collection
 	knownUsers        *mongo.Collection
-    additionalOwners  *mongo.Collection
+	additionalOwners  *mongo.Collection
+	joinBanners       *mongo.Collection
+	joinRequests      *mongo.Collection
 }
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
