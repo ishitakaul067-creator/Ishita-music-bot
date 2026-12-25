@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
 )
 
 type fontAlphabet struct {
@@ -55,7 +57,10 @@ func transformFont(input string, font fontAlphabet) string {
 }
 
 func (a *App) cmdFont(m *telegram.Message, args string) {
-	if m == nil || m.ReplyToMessage == nil {
+	if m == nil {
+		return
+	}
+	if m.ReplyToMessage == nil {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "↩️ Reply to a text message, then use /font 1 to /font 15. Without a reply, nothing will be changed.", nil)
 		return
 	}
