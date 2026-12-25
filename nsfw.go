@@ -87,11 +87,17 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 		return false
 	}
 	text := strings.TrimSpace(m.Text)
-	if strings.HasPrefix(strings.ToLower(text), "/nsfw") {
-		return false
-	}
 	if text == "" {
 		text = strings.TrimSpace(m.Caption)
+	}
+	if fields := strings.Fields(text); len(fields) > 0 {
+		command := strings.ToLower(fields[0])
+		if at := strings.IndexByte(command, '@'); at >= 0 {
+			command = command[:at]
+		}
+		if command == "/nsfw" {
+			return false
+		}
 	}
 	if text == "" || !a.nsfwEnabled(m.Chat.ID) {
 		return false
