@@ -155,7 +155,7 @@ func (c *Client) callOnce(method string, params map[string]any, out any) error {
 }
 
 func (c *Client) SetWebhook(url string) error {
-	return c.call("setWebhook", map[string]any{"url": url}, nil)
+	return c.call("setWebhook", map[string]any{"url": url, "allowed_updates": []string{"message", "callback_query", "chat_join_request"}}, nil)
 }
 
 // GetUpdates long-polls for new updates (used when no webhook is configured).
@@ -164,7 +164,7 @@ func (c *Client) GetUpdates(offset int64, timeoutSeconds int) ([]Update, error) 
 	err := c.call("getUpdates", map[string]any{
 		"offset":          offset,
 		"timeout":         timeoutSeconds,
-		"allowed_updates": []string{"message", "callback_query"},
+		"allowed_updates": []string{"message", "callback_query", "chat_join_request"},
 	}, &out)
 	return out, err
 }
@@ -496,6 +496,10 @@ func (c *Client) BanChatMember(chatID, userID int64) error {
 	return c.call("banChatMember", map[string]any{"chat_id": chatID, "user_id": userID}, nil)
 }
 
+func (c *Client) ApproveChatJoinRequest(chatID, userID int64) error {
+	return c.call("approveChatJoinRequest", map[string]any{"chat_id": chatID, "user_id": userID}, nil)
+}
+
 func (c *Client) UnbanChatMember(chatID, userID int64) error {
 	return c.call("unbanChatMember", map[string]any{"chat_id": chatID, "user_id": userID, "only_if_banned": true}, nil)
 }
@@ -677,8 +681,16 @@ func (c *Client) CopyMessageWithResult(toChatID, fromChatID int64, messageID int
 	}
 	return &out, nil
 }
+type ChatJoinRequest struct {
+	Chat       Chat  `json:"chat"`
+	From       User  `json:"from"`
+	UserChatID int64 `json:"user_chat_id"`
+	Date       int64 `json:"date"`
+}
+
 type Update struct {
-	UpdateID      int64          `json:"update_id"`
-	Message       *Message       `json:"message"`
-	CallbackQuery *CallbackQuery `json:"callback_query"`
+	UpdateID       int64            `json:"update_id"`
+	Message        *Message         `json:"message"`
+	CallbackQuery  *CallbackQuery   `json:"callback_query"`
+	ChatJoinRequest *ChatJoinRequest `json:"chat_join_request"`
 }
