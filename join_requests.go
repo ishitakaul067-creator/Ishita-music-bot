@@ -40,9 +40,9 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 	}
 
 	message := strings.Join([]string{
-		fmt.Sprintf("Welcome, %s.", htmlEscape(name)),
+		fmt.Sprintf("💜 <b>Welcome, %s!</b>", htmlEscape(name)),
 		"",
-		fmt.Sprintf("Your request to join %s has been received.", htmlEscape(chatTitle)),
+		fmt.Sprintf("📩 Your request to join <b>%s</b> has been received.", htmlEscape(chatTitle)),
 		"",
 		`While you wait, explore <a href="https://t.me/Ishiivibesbot">Ishita Music Bot</a>.`,
 		"",
@@ -50,14 +50,14 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 		"• Fast &amp; Smooth Playback",
 		"• Stable Experience",
 		"",
-		"Use /start to begin.",
+		"✨ Use /start to begin.",
 	}, "\n")
 
 	// VERIFY opens the bot with a one-time /start payload. Approval happens
 	// only after Telegram delivers that /start message from the matching user.
 	keyboard := telegram.InlineKeyboard{{
-		{Text: "SUPPORT", URL: joinRequestSupportURL},
-		{Text: "UPDATES", URL: joinRequestUpdatesURL},
+		{Text: "🛟 SUPPORT", URL: joinRequestSupportURL},
+		{Text: "📢 UPDATES", URL: joinRequestUpdatesURL},
 	}}
 	if a.db != nil && a.botUsername != "" {
 		token, err := newJoinRequestToken()
@@ -72,7 +72,7 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 		if err == nil {
 			verifyURL := fmt.Sprintf("https://t.me/%s?start=jr_%s", a.botUsername, token)
 			keyboard = append(telegram.InlineKeyboard{{
-				{Text: "✓ VERIFY", URL: verifyURL, Style: telegram.StyleSuccess},
+				{Text: "✅ VERIFY", URL: verifyURL, Style: telegram.StyleSuccess},
 			}}, keyboard...)
 		} else {
 			a.log.Warn("join-request verification setup failed; sending welcome without verify button", "user_id", request.From.ID, "err", err)
