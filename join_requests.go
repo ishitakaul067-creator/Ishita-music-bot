@@ -127,17 +127,16 @@ func (a *App) verifyJoinRequestFromStart(m *telegram.Message, payload string) bo
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ This verification link is invalid, expired, or belongs to another user.", nil)
 		return true
 	}
-	if err := a.tg.ApproveChatJoinRequest(record.ChatID, record.UserID); err != nil {
-		a.log.Warn("join-request approval after /start failed", "chat_id", record.ChatID, "user_id", record.UserID, "err", err)
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ I couldn't approve the request. It may no longer be pending, or I may lack permission.", nil)
-		return true
-	}
+	// Verification only confirms that the requester opened the bot.
+	// It must never approve the pending group join request or add the user
+	// to the group. The group admins remain responsible for that decision.
+
 	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 	if err := a.db.DeleteJoinRequest(ctx, token); err != nil {
 		a.log.Warn("could not remove completed join-request token", "err", err)
 	}
 	cancel()
-	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ <b>VERIFICATION COMPLETE</b>\n\nYour join request has been approved. Welcome!", nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ <b>BOT VERIFICATION COMPLETE</b>\n\nYou have successfully started Ishita Music Bot. Your group join request is still pending and has <b>not</b> been approved. Group admins decide whether to let you in.", nil)
 	return true
 }
 
