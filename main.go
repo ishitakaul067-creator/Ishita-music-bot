@@ -563,6 +563,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		if a.requireOwnerPermission(m, "stats") {
 			a.cmdUsers(m, args)
 		}
+	case "/stats":
+		a.cmdStats(m)
 	case "/live":
 		a.cmdLive(m)
 	case "/admin":
