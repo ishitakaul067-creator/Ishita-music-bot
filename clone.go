@@ -215,7 +215,7 @@ func (a *App) cmdClone(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(chatID, "❌ That bot is already set up by someone else.", nil)
 		return
 	}
-	if existing == nil && userID != a.ownerID {
+	if existing == nil && !a.hasOwnerPermission(userID, "clones") {
 		all, err := a.db.ListCloneBots(ctx)
 		if err == nil {
 			n := 0
@@ -276,7 +276,7 @@ func (a *App) cmdUnclone(m *telegram.Message, args string) {
 	token := arg
 	if !botTokenRE.MatchString(arg) {
 		// Only the bot's owner may remove by @username — a username is public.
-		if m.From.ID != a.ownerID {
+		if !a.hasOwnerPermission(m.From.ID, "clones") {
 			_, _ = a.tg.SendMessage(chatID, "❌ Send the bot token to remove a clone.", nil)
 			return
 		}
@@ -293,7 +293,7 @@ func (a *App) cmdUnclone(m *telegram.Message, args string) {
 		}
 	}
 	rec, err := a.db.GetCloneBot(ctx, token)
-	if err != nil || rec == nil || (rec.OwnerID != m.From.ID && m.From.ID != a.ownerID) {
+	if err != nil || rec == nil || (rec.OwnerID != m.From.ID && !a.hasOwnerPermission(m.From.ID, "clones")) {
 		_, _ = a.tg.SendMessage(chatID, "❌ No such clone for you.", nil)
 		return
 	}
@@ -307,7 +307,7 @@ func (a *App) cmdUnclone(m *telegram.Message, args string) {
 }
 
 func (a *App) cmdClones(m *telegram.Message) {
-	if m.From == nil || m.From.ID != a.ownerID || a.db == nil {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "clones") || a.db == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
