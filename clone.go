@@ -369,3 +369,44 @@ func (a *App) cmdResetClones(m *telegram.Message) {
 	}
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
 }
+
+
+// cmdBotToken lists clone bot identity details without exposing live secrets.
+// A Telegram bot token is equivalent to a password, so only a masked hint is shown.
+func (a *App) cmdBotToken(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "clones") || a.db == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	all, err := a.db.ListCloneBots(ctx)
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Couldn't read the clone list.", nil)
+		return
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "🔐 <b>Clone Bot Accounts: %d</b>\\n\\n", len(all))
+	for i, clone := range all {
+		if i >= 40 {
+			fmt.Fprintf(&b, "…and %d more\\n", len(all)-i)
+			break
+		}
+		name := "Name unavailable"
+		if me, meErr := telegram.New(clone.Token).GetMe(); meErr == nil && me != nil {
+			if strings.TrimSpace(me.FirstName) != "" {
+				name = me.FirstName
+			}
+		}
+		username := strings.TrimPrefix(clone.Username, "@")
+		tokenHint := "hidden"
+		if len(clone.Token) > 8 {
+			tokenHint = clone.Token[:5] + "••••••" + clone.Token[len(clone.Token)-4:]
+		}
+		fmt.Fprintf(&b, "<b>%d. %s</b>\\n👤 Name: %s\\n🔗 Username: @%s\\n🆔 Bot ID: <code>%d</code>\\n🔑 Token: <code>%s</code>\\n👑 Owner ID: <code>%d</code>\\n\\n",
+			i+1, htmlEscape(name), htmlEscape(name), htmlEscape(username), clone.BotID, htmlEscape(tokenHint), clone.OwnerID)
+	}
+	if len(all) == 0 {
+		b.WriteString("No saved clone bots found.")
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, b.String(), nil)
+}
