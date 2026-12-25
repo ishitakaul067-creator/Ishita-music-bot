@@ -1523,7 +1523,7 @@ func premiumTargetDetails(id int64, user *store.KnownUser) string {
 		}
 		username = strings.TrimPrefix(user.Username, "@")
 	}
-	out := fmt.Sprintf("👤 <b>User:</b> <a href=\\"tg://user?id=%d\\">%s</a>\\n🆔 <b>User ID:</b> <code>%d</code>",
+	out := fmt.Sprintf("👤 <b>User:</b> <a href=\"tg://user?id=%d\">%s</a>\n🆔 <b>User ID:</b> <code>%d</code>",
 		id, htmlEscape(name), id)
 	if username != "" {
 		out += "\n🔗 <b>Username:</b> @" + htmlEscape(username)
