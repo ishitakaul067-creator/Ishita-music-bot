@@ -74,8 +74,12 @@ func (a *App) cmdInfo(m *telegram.Message, args string) {
 		member, err := a.tg.GetChatMember(m.Chat.ID, target.ID)
 		if err == nil && member != nil {
 			switch member.Status {
-			case "creator", "administrator", "member", "restricted":
-				status = member.Status
+			case "creator":
+				status = "Owner"
+			case "administrator":
+				status = "Admin"
+			case "member", "restricted":
+				status = "Member"
 			case "left", "kicked":
 				status = "not in chat"
 			default:
