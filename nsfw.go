@@ -84,6 +84,9 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 		return false
 	}
 	text := strings.TrimSpace(m.Text)
+	if strings.HasPrefix(strings.ToLower(text), "/nsfw") {
+		return false
+	}
 	if text == "" {
 		text = strings.TrimSpace(m.Caption)
 	}
@@ -111,9 +114,7 @@ func (a *App) cmdNSFW(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "Use /nsfw inside a group.", nil)
 		return
 	}
-	isAdmin, err := a.tg.IsAdmin(m.Chat.ID, m.From.ID)
-	if err != nil || !isAdmin {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Only group admins can change safety settings.", nil)
+	if !a.requireGroupAdmin(m) {
 		return
 	}
 
