@@ -32,13 +32,19 @@ type broadcastState struct {
 	startedBy  int64
 	cancelCh   chan struct{}
 	campaignID string
+	pinAfter   bool
+	pinFailed  int
 }
 
 func newBroadcastState() *broadcastState {
 	return &broadcastState{}
 }
 
-func (a *App) cmdBroadcast(m *telegram.Message, args string) {
+func (a *App) cmdBroadcast(m *telegram.Message, args string) { a.cmdBroadcastMode(m, args, false) }
+
+func (a *App) cmdPinBroadcast(m *telegram.Message, args string) { a.cmdBroadcastMode(m, args, true) }
+
+func (a *App) cmdBroadcastMode(m *telegram.Message, args string, pinAfter bool) {
 	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") {
 		return
 	}
@@ -154,6 +160,8 @@ func (a *App) cmdBroadcast(m *telegram.Message, args string) {
 	b.startedBy = m.From.ID
 	b.cancelCh = make(chan struct{})
 	b.campaignID = campaignID
+	b.pinAfter = pinAfter
+	b.pinFailed = 0
 	b.mu.Unlock()
 
 	go a.broadcastWorker()
@@ -205,6 +213,12 @@ func (a *App) broadcastWorker() {
          }
 
 		if err == nil && sentMessage != nil {
+			if b.pinAfter {
+				if pinErr := a.tg.PinChatMessage(chatID, sentMessage.MessageID); pinErr != nil {
+					b.mu.Lock(); b.pinFailed++; b.mu.Unlock()
+					a.log.Warn("pinning broadcast message failed", "chat_id", chatID, "err", pinErr)
+				}
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			saveErr := a.db.SaveBroadcastMessage(ctx, campaignID, store.BroadcastMessageRef{
 				ChatID:    chatID,
@@ -252,6 +266,7 @@ done:
 	sent := b.sent
 	total := b.total
 	failed := b.failed
+	pinFailed := b.pinFailed
 	startedBy := b.startedBy
 	b.mu.Unlock()
 
@@ -262,8 +277,8 @@ done:
 	}
 
 	_, _ = a.tg.SendMessage(startedBy, fmt.Sprintf(
-		"✅ Broadcast finished.\nSent: %d/%d\nFailed: %d",
-		sent, total, failed,
+		"✅ Broadcast finished.\nSent: %d/%d\nFailed: %d\nPin failed: %d",
+		sent, total, failed, pinFailed,
 	), nil)
 }
 
@@ -646,4 +661,52 @@ func (a *App) cmdDSay(m *telegram.Message) {
 		"🗑️ <b>/say deletion finished</b>\nDeleted: %d\nFailed: %d",
 		deleted, failed,
 	), nil)
+}
+
+
+// /pinall and /unpinall affect only the latest broadcast campaign, never
+// unrelated pinned messages in a group.
+func (a *App) cmdPinAll(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") { return }
+	if a.db == nil { _, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil); return }
+	a.broadcast.mu.Lock(); active := a.broadcast.active; a.broadcast.mu.Unlock()
+	if active { _, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Wait for the running broadcast to finish first.", nil); return }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	refs, err := a.db.GetLastBroadcastMessages(ctx); cancel()
+	if err != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't load the last broadcast.", nil); return }
+	if len(refs) == 0 { _, _ = a.tg.SendMessage(m.Chat.ID, "📭 No saved broadcast messages to pin.", nil); return }
+	pinned, failed := 0, 0
+	for _, ref := range refs { if err := a.tg.PinChatMessage(ref.ChatID, ref.MessageID); err != nil { failed++ } else { pinned++ }; time.Sleep(50*time.Millisecond) }
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("📌 <b>Pin all finished</b>\nPinned: %d\nFailed: %d", pinned, failed), nil)
+}
+
+func (a *App) cmdUnpinAll(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") { return }
+	if a.db == nil { _, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil); return }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	refs, err := a.db.GetLastBroadcastMessages(ctx); cancel()
+	if err != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't load the last broadcast.", nil); return }
+	if len(refs) == 0 { _, _ = a.tg.SendMessage(m.Chat.ID, "📭 No saved broadcast messages to unpin.", nil); return }
+	unpinned, failed := 0, 0
+	for _, ref := range refs { if err := a.tg.UnpinChatMessage(ref.ChatID, ref.MessageID); err != nil { failed++ } else { unpinned++ }; time.Sleep(50*time.Millisecond) }
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("📍 <b>Unpin all finished</b>\nUnpinned: %d\nFailed: %d", unpinned, failed), nil)
+}
+
+func (a *App) cmdPinStatus(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") { return }
+	if a.db == nil { _, _ = a.tg.SendMessage(m.Chat.ID, "💾 Database connection is unavailable.", nil); return }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	refs, err := a.db.GetLastBroadcastMessages(ctx); cancel()
+	if err != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't load pin status.", nil); return }
+	a.broadcast.mu.Lock(); active, autoPin, pinFailed := a.broadcast.active, a.broadcast.pinAfter, a.broadcast.pinFailed; a.broadcast.mu.Unlock()
+	mode := "Manual pin"
+	if active && autoPin { mode = "Auto-pin broadcast running" }
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("📌 <b>Pin status</b>\nMode: %s\nLatest broadcast messages tracked: %d\nPin failures in current/last run: %d\n\nUse /pinall to pin the latest broadcast or /unpinall to unpin it.", mode, len(refs), pinFailed), nil)
+}
+
+func (a *App) cmdPinBroadcastCancel(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "broadcast") { return }
+	a.broadcast.mu.Lock(); active, pinning := a.broadcast.active, a.broadcast.pinAfter; a.broadcast.mu.Unlock()
+	if !active || !pinning { _, _ = a.tg.SendMessage(m.Chat.ID, "ℹ️ No pin-broadcast is running.", nil); return }
+	a.cmdBroadcastCancel(m)
 }
