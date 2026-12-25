@@ -52,7 +52,7 @@ func (a *App) cmdReport(m *telegram.Message) {
 		group = "Group"
 	}
 	header := fmt.Sprintf(
-		"🚩 <b>Group message report</b>\n\n📍 Group: %s\n🆔 Chat: <code>%d</code>\n👤 Reported user: <a href=\"tg://user?id=%d\">%s</a> (<code>%d</code>)\n📝 Message ID: <code>%d</code>",
+		"<b><i>🚩 MESSAGE REPORT</i></b>\n\n<b>📍 Group:</b> %s\n<b>🆔 Chat ID:</b> <code>%d</code>\n<b>👤 Reported user:</b> <a href=\"tg://user?id=%d\">%s</a> (<code>%d</code>)\n<b>📝 Message ID:</b> <code>%d</code>",
 		htmlEscape(group), m.Chat.ID, m.From.ID, htmlEscape(reporter), m.From.ID, m.MessageID,
 	)
 	if link := messagePermalink(m.Chat, m.MessageID); link != "" {
