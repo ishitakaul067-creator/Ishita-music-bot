@@ -268,11 +268,10 @@ func (a *App) cmdGroups(m *telegram.Message, args string) {
 	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
 }
 
-// cmdUser shows information about a Telegram user.
-
-// Usage: /user 123456789, reply with /user, or /user @username
-func (a *App) cmdUser(m *telegram.Message, args string) {
-	if !a.requireOwnerPermission(m, "stats") {
+// cmdID shows the sender or a replied-to Telegram user ID and available profile details.
+// Usage: /id, reply with /id, /id 123456789, or /id @username
+func (a *App) cmdID(m *telegram.Message, args string) {
+	if m == nil || m.From == nil {
 		return
 	}
 
@@ -296,11 +295,20 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 		isBot = u.IsBot
 		detailsAvailable = true
 
+	} else if args == "" {
+		u := m.From
+		id = u.ID
+		firstName = u.FirstName
+		lastName = u.LastName
+		username = u.Username
+		isBot = u.IsBot
+		detailsAvailable = true
+
 	} else if strings.HasPrefix(args, "@") {
 		chat, err := a.tg.GetChatByUsername(strings.TrimPrefix(args, "@"))
 		if err != nil {
 			_, _ = a.tg.SendMessage(m.Chat.ID,
-				"❌ Couldn't find that user. Try replying to their message with /user.", nil)
+				"❌ Couldn't find that user. Try replying to their message with /id.", nil)
 			return
 		}
 
@@ -316,18 +324,21 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 
 	} else {
 		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"Usage:\n/user 123456789\n/user @username\nReply to a user's message with /user", nil)
+			"Usage:\n/id 123456789\n/id @username\nReply to a user's message with /id", nil)
 		return
 	}
 
 	var out strings.Builder
 
 	out.WriteString("<b>User Information</b>\n\n")
-	fmt.Fprintf(&out, "ID: <code>%d</code>\n", id)
+	fmt.Fprintf(&out, "User ID: <code>%d</code>\n", id)
 
 	if detailsAvailable {
-		fmt.Fprintf(&out, "First name: %s\n", htmlEscape(firstName))
-		fmt.Fprintf(&out, "Last name: %s\n", htmlEscape(lastName))
+		fullName := strings.TrimSpace(firstName + " " + lastName)
+		if fullName == "" {
+			fullName = "Unavailable"
+		}
+		fmt.Fprintf(&out, "Name: %s\n", htmlEscape(fullName))
 
 		if username != "" {
 			fmt.Fprintf(&out, "Username: @%s\n", htmlEscape(username))
@@ -338,8 +349,7 @@ func (a *App) cmdUser(m *telegram.Message, args string) {
 		fmt.Fprintf(&out, "Bot account: %t", isBot)
 	} else {
 		out.WriteString(
-			"First name: Unavailable\n" +
-				"Last name: Unavailable\n" +
+			"Name: Unavailable\n" +
 				"Username: Unavailable\n" +
 				"Bot account: Unknown\n\n" +
 				"<i>Only the Telegram user ID was provided. " +

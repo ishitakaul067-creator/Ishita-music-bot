@@ -547,8 +547,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdDSay(m)
 	case "/groups":
 		a.cmdGroups(m, args)
-	case "/user":
-		a.cmdUser(m, args)
+	case "/id":
+		a.cmdID(m, args)
 	case "/users":
 		if a.requireOwnerPermission(m, "stats") {
 			a.cmdUsers(m, args)
@@ -1441,6 +1441,7 @@ func isPublicCommand(cmd string) bool {
 		"/ping",
 		"/help",
 		"/playlist",
+		"/id", "/report",
 		"/ban", "/unban",
 		"/kick",
 		"/mute", "/unmute", "/tmute":
