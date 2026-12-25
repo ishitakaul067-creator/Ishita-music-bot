@@ -53,10 +53,13 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 		"Use /start to begin.",
 	}, "\n")
 
-	// Send the welcome even if MongoDB is unavailable. The verification
-	// button is included only when its token has been persisted successfully.
-	var keyboard telegram.InlineKeyboard
-	if a.db != nil {
+	// VERIFY opens the bot with a one-time /start payload. Approval happens
+	// only after Telegram delivers that /start message from the matching user.
+	keyboard := telegram.InlineKeyboard{{
+		{Text: "SUPPORT", URL: joinRequestSupportURL},
+		{Text: "UPDATES", URL: joinRequestUpdatesURL},
+	}}
+	if a.db != nil && a.botUsername != "" {
 		token, err := newJoinRequestToken()
 		if err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -67,17 +70,14 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 			cancel()
 		}
 		if err == nil {
-			keyboard = telegram.InlineKeyboard{
-				{{Text: "✓ VERIFY", CallbackData: "jr_verify:" + token, Style: telegram.StyleSuccess}},
-				{
-					{Text: "SUPPORT", URL: joinRequestSupportURL},
-					{Text: "UPDATES", URL: joinRequestUpdatesURL},
-				},
-			}
+			verifyURL := fmt.Sprintf("https://t.me/%s?start=jr_%s", a.botUsername, token)
+			keyboard = append(telegram.InlineKeyboard{{
+				{Text: "✓ VERIFY", URL: verifyURL, Style: telegram.StyleSuccess},
+			}}, keyboard...)
 		} else {
 			a.log.Warn("join-request verification setup failed; sending welcome without verify button", "user_id", request.From.ID, "err", err)
 		}
-	} else {
+	} else if a.db == nil {
 		a.log.Warn("MongoDB unavailable; sending join-request welcome without verify button", "chat_id", request.Chat.ID)
 	}
 
@@ -103,46 +103,49 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 	}
 }
 
-func (a *App) cbVerifyJoinRequest(cq *telegram.CallbackQuery) {
-	if cq == nil || cq.From == nil {
-		return
+func (a *App) verifyJoinRequestFromStart(m *telegram.Message, payload string) bool {
+	payload = strings.TrimSpace(payload)
+	if !strings.HasPrefix(payload, "jr_") {
+		return false
 	}
-	if cq.Message == nil || cq.Message.Chat.Type != "private" {
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Open this button in your private chat with the bot.")
-		return
+	if m == nil || m.From == nil || m.Chat.Type != "private" {
+		return true
 	}
 	if a.db == nil {
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Verification is temporarily unavailable.")
-		return
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Verification is temporarily unavailable. Please contact support.", nil)
+		return true
 	}
-	token := strings.TrimPrefix(cq.Data, "jr_verify:")
+	token := strings.TrimPrefix(payload, "jr_")
 	if len(token) != 32 {
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid verification button.")
-		return
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ This verification link is invalid.", nil)
+		return true
 	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	record, err := a.db.GetJoinRequest(ctx, token)
 	cancel()
-	if err != nil || record == nil || record.UserID != cq.From.ID {
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "This request is invalid or has already been handled.")
-		return
+	if err != nil || record == nil || record.UserID != m.From.ID || record.UserChatID != m.Chat.ID {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ This verification link is invalid, expired, or belongs to another user.", nil)
+		return true
 	}
-
 	if err := a.tg.ApproveChatJoinRequest(record.ChatID, record.UserID); err != nil {
-		a.log.Warn("join-request approval failed", "chat_id", record.ChatID, "user_id", record.UserID, "err", err)
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "The request is no longer pending or I lack permission.")
-		return
+		a.log.Warn("join-request approval after /start failed", "chat_id", record.ChatID, "user_id", record.UserID, "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ I couldn't approve the request. It may no longer be pending, or I may lack permission.", nil)
+		return true
 	}
-
 	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 	if err := a.db.DeleteJoinRequest(ctx, token); err != nil {
 		a.log.Warn("could not remove completed join-request token", "err", err)
 	}
 	cancel()
-	_ = a.tg.AnswerCallbackQuery(cq.ID, "Your join request has been approved!")
-	_ = a.tg.EditMessageCaption(cq.Message.Chat.ID, cq.Message.MessageID,
-		"✅ YOUR JOIN REQUEST HAS BEEN APPROVED. WELCOME!", nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ <b>VERIFICATION COMPLETE</b>\n\nYour join request has been approved. Welcome!", nil)
+	return true
+}
+
+func (a *App) cbVerifyJoinRequest(cq *telegram.CallbackQuery) {
+	if cq == nil {
+		return
+	}
+	_ = a.tg.AnswerCallbackQuery(cq.ID, "Please use the VERIFY link to start verification.")
 }
 
 func (a *App) cmdJoinBanner(m *telegram.Message) {
