@@ -563,15 +563,15 @@ func (a *App) handleMessage(m *telegram.Message) {
 		}
 	case "/live":
 		a.cmdLive(m)
-	case "/owner":
+	case "/admin":
 		a.cmdOwner(m)
-	case "/addowner":
+	case "/addadmin":
 		a.cmdAddOwner(m)
-	case "/editowner":
+	case "/editadmin":
 		a.cmdEditOwner(m)
-	case "/removeowner":
+	case "/removeadmin":
 		a.cmdRemoveOwner(m)
-	case "/owners":
+	case "/admins":
 		a.cmdOwners(m)
 	}
 
