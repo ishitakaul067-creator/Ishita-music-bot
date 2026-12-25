@@ -496,6 +496,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		}
 	case "/ping":
 		a.cmdPing(m.Chat.ID)
+	case "/font":
+		a.cmdFont(m, args)
 	case "/help":
 		a.cmdHelp(m.Chat.ID)
 	case "/playlist":
