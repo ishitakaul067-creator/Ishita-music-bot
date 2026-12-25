@@ -21,6 +21,15 @@ import (
 	"time"
 )
 
+// styleMessageHTML gives user-facing messages a consistent italic base.
+// Existing bold headings and labels remain bold inside this wrapper.
+func styleMessageHTML(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return value
+	}
+	return "<i>" + value + "</i>"
+}
+
 type Client struct {
 	token string
 	http  *http.Client
@@ -202,6 +211,7 @@ type SentMessage struct {
 // send passes that id instead, so the picture is never uploaded twice. key
 // names the picture (one id is kept per key).
 func (c *Client) SendCachedPhoto(chatID int64, key string, data []byte, caption string, kb InlineKeyboard) (*SentMessage, error) {
+	caption = styleMessageHTML(caption)
 	c.photoMu.Lock()
 	id := c.photoIDs[key]
 	c.photoMu.Unlock()
@@ -265,6 +275,7 @@ func (c *Client) SendCachedPhoto(chatID int64, key string, data []byte, caption 
 }
 
 func (c *Client) SendMessage(chatID int64, text string, kb InlineKeyboard) (*SentMessage, error) {
+	text = styleMessageHTML(text)
 	params := map[string]any{
 		"chat_id":    chatID,
 		"text":       text,
@@ -301,6 +312,7 @@ func (c *Client) SendMessageEntities(chatID int64, text string, entities []Messa
 // /start home screen. See buildHomeScreen's comment for why this is HTML
 // and not the Python original's Markdown.
 func (c *Client) SendAnimation(chatID int64, animationURL, caption string, kb InlineKeyboard) (*SentMessage, error) {
+	caption = styleMessageHTML(caption)
 	params := map[string]any{
 		"chat_id":    chatID,
 		"animation":  animationURL,
@@ -320,6 +332,7 @@ func (c *Client) SendAnimation(chatID int64, animationURL, caption string, kb In
 
 // SendPhoto sends a photo with an HTML caption — used for the now-playing card.
 func (c *Client) SendPhoto(chatID int64, photoURL, caption string, kb InlineKeyboard) (*SentMessage, error) {
+	caption = styleMessageHTML(caption)
 	params := map[string]any{
 		"chat_id":    chatID,
 		"photo":      photoURL,
@@ -369,6 +382,7 @@ func (c *Client) SendVideoFile(chatID int64, fileID, caption string, entities []
 }
 
 func (c *Client) EditMessageText(chatID int64, messageID int, text string, kb InlineKeyboard) error {
+	text = styleMessageHTML(text)
 	params := map[string]any{
 		"chat_id":    chatID,
 		"message_id": messageID,
@@ -394,6 +408,7 @@ func (c *Client) EditMessageText(chatID int64, messageID int, text string, kb In
 // through MTProto, where one edit call covers both — which is exactly how
 // the help button ended up broken in this port (see cbShowHelp).
 func (c *Client) EditMessageCaption(chatID int64, messageID int, caption string, kb InlineKeyboard) error {
+	caption = styleMessageHTML(caption)
 	params := map[string]any{
 		"chat_id":    chatID,
 		"message_id": messageID,
