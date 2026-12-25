@@ -39,10 +39,19 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 		chatTitle = "the group"
 	}
 
-	message := fmt.Sprintf(
-		"Welcome, %s.\n\nYour request to join %s has been received.\n\nWhile you wait, explore <a href=\"https://t.me/Ishiivibesbot\">Ishita Music Bot</a>.\n\n• High Quality Music\n• Fast &amp; Smooth Playback\n• Stable Experience\n\nUse /start to begin.",
-		htmlEscape(name), htmlEscape(chatTitle),
-	)
+	message := strings.Join([]string{
+		fmt.Sprintf("Welcome, %s.", htmlEscape(name)),
+		"",
+		fmt.Sprintf("Your request to join %s has been received.", htmlEscape(chatTitle)),
+		"",
+		`While you wait, explore <a href="https://t.me/Ishiivibesbot">Ishita Music Bot</a>.`,
+		"",
+		"• High Quality Music",
+		"• Fast &amp; Smooth Playback",
+		"• Stable Experience",
+		"",
+		"Use /start to begin.",
+	}, "\n")
 
 	// Send the welcome even if MongoDB is unavailable. The verification
 	// button is included only when its token has been persisted successfully.
