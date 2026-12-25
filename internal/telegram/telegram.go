@@ -444,6 +444,14 @@ func (c *Client) DeleteMessage(chatID int64, messageID int) error {
 	return c.call("deleteMessage", map[string]any{"chat_id": chatID, "message_id": messageID}, nil)
 }
 
+func (c *Client) PinChatMessage(chatID int64, messageID int) error {
+	return c.call("pinChatMessage", map[string]any{"chat_id": chatID, "message_id": messageID, "disable_notification": true}, nil)
+}
+
+func (c *Client) UnpinChatMessage(chatID int64, messageID int) error {
+	return c.call("unpinChatMessage", map[string]any{"chat_id": chatID, "message_id": messageID}, nil)
+}
+
 // ChatMember mirrors Telegram's getChatMember result — just the status
 // field, which is all IsAdmin needs.
 type ChatMember struct {
