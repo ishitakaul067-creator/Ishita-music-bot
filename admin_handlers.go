@@ -275,103 +275,30 @@ func (a *App) cmdID(m *telegram.Message, args string) {
 		return
 	}
 
-	var (
-		id        int64
-		firstName string
-		lastName  string
-		username  string
-		isBot     bool
-		detailsAvailable bool
-	)
-
+	var userID int64
 	args = strings.TrimSpace(args)
-
 	if m.ReplyToMessage != nil && m.ReplyToMessage.From != nil {
-		u := m.ReplyToMessage.From
-		id = u.ID
-		firstName = u.FirstName
-		lastName = u.LastName
-		username = u.Username
-		isBot = u.IsBot
-		detailsAvailable = true
-
+		userID = m.ReplyToMessage.From.ID
 	} else if args == "" {
-		u := m.From
-		id = u.ID
-		firstName = u.FirstName
-		lastName = u.LastName
-		username = u.Username
-		isBot = u.IsBot
-		detailsAvailable = true
-
+		userID = m.From.ID
 	} else if strings.HasPrefix(args, "@") {
 		chat, err := a.tg.GetChatByUsername(strings.TrimPrefix(args, "@"))
-		if err != nil {
-			_, _ = a.tg.SendMessage(m.Chat.ID,
-				"❌ Couldn't find that user. Try replying to their message with /id.", nil)
+		if err != nil || chat == nil || chat.ID <= 0 {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't find that user.", nil)
 			return
 		}
-
-		id = chat.ID
-		firstName = chat.FirstName
-		lastName = chat.LastName
-		username = chat.Username
-		isBot = chat.IsBot
-		detailsAvailable = true
-
+		userID = chat.ID
 	} else if parsedID, err := strconv.ParseInt(args, 10, 64); err == nil && parsedID > 0 {
-		id = parsedID
-
+		userID = parsedID
 	} else {
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"Usage:\n/id 123456789\n/id @username\nReply to a user's message with /id", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /id [user_id or @username] (or reply to a user's message with /id)", nil)
 		return
 	}
 
 	var out strings.Builder
-
-	out.WriteString("<b>User Information</b>\n\n")
+	fmt.Fprintf(&out, "<b>User ID:</b> <code>%d</code>", userID)
 	if m.Chat.Type == "group" || m.Chat.Type == "supergroup" {
-		groupName := strings.TrimSpace(m.Chat.Title)
-		if groupName == "" {
-			groupName = "Group"
-		}
-		fmt.Fprintf(&out, "<b>Group</b>: %s\n<b>Group ID</b>: <code>%d</code>\n\n", htmlEscape(groupName), m.Chat.ID)
+		fmt.Fprintf(&out, "\n<b>Group ID:</b> <code>%d</code>", m.Chat.ID)
 	}
-	if detailsAvailable {
-		fullName := strings.TrimSpace(firstName + " " + lastName)
-		if fullName == "" {
-			fullName = "User"
-		}
-		fmt.Fprintf(&out, "👤 <a href=\"tg://user?id=%d\">%s</a>\n", id, htmlEscape(fullName))
-	} else {
-		fmt.Fprintf(&out, "👤 <a href=\"tg://user?id=%d\">User %d</a>\n", id, id)
-	}
-	fmt.Fprintf(&out, "User ID: <code>%d</code>\n", id)
-
-	if detailsAvailable {
-		fullName := strings.TrimSpace(firstName + " " + lastName)
-		if fullName == "" {
-			fullName = "Unavailable"
-		}
-		fmt.Fprintf(&out, "Name: %s\n", htmlEscape(fullName))
-
-		if username != "" {
-			fmt.Fprintf(&out, "Username: @%s\n", htmlEscape(username))
-		} else {
-			out.WriteString("Username: None\n")
-		}
-
-		fmt.Fprintf(&out, "Bot account: %t", isBot)
-	} else {
-		out.WriteString(
-			"Name: Unavailable\n" +
-				"Username: Unavailable\n" +
-				"Bot account: Unknown\n\n" +
-				"<i>Only the Telegram user ID was provided. " +
-				"Reply to their message to get available profile details.</i>",
-		)
-	}
-
 	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
 }
