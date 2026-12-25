@@ -401,7 +401,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 	isOwner := m.From != nil && a.isMainOwner(m.From.ID)
 	canBypass := isOwner || (m.From != nil && a.hasOwnerPermission(m.From.ID, "maintenance"))
 
-	if !canBypass && isPublicCommand(cmd) {
+	if !canBypass && isPublicCommand(cmd) && !(cmd == "/start" && strings.HasPrefix(args, "jr_")) {
 		if a.maintenance.Load() {
 			a.sendMaintenanceReply(m)
 			return
@@ -1466,9 +1466,33 @@ func (a *App) resolveUserID(value string) (int64, error) {
 }
 
 func (a *App) resolvePremiumTarget(value string) (int64, *store.KnownUser, error) {
-	id, err := a.resolveUserID(value)
-	if err != nil || id <= 0 {
+	value = strings.TrimSpace(value)
+	if value == "" || a.db == nil {
 		return 0, nil, fmt.Errorf("user not found")
+	}
+
+	var id int64
+	var chat *telegram.Chat
+	if strings.HasPrefix(value, "@") {
+		username := strings.TrimPrefix(value, "@")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		foundID, err := a.db.FindKnownUserByUsername(ctx, username)
+		cancel()
+		if err == nil {
+			id = foundID
+		} else {
+			chat, err = a.tg.GetChatByUsername(username)
+			if err != nil || chat == nil {
+				return 0, nil, fmt.Errorf("user not found")
+			}
+			id = chat.ID
+		}
+	} else {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || parsed <= 0 {
+			return 0, nil, fmt.Errorf("invalid user ID")
+		}
+		id = parsed
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -1477,11 +1501,10 @@ func (a *App) resolvePremiumTarget(value string) (int64, *store.KnownUser, error
 	if lookupErr == nil && known != nil {
 		return id, known, nil
 	}
-
-	// If the user is not in the local registry, ask Telegram for available
-	// profile details. The ID remains valid even when Telegram hides them.
-	chat, chatErr := a.tg.GetChat(id)
-	if chatErr == nil && chat != nil {
+	if chat == nil {
+		chat, _ = a.tg.GetChat(id)
+	}
+	if chat != nil {
 		return id, &store.KnownUser{
 			UserID: id, FirstName: chat.FirstName,
 			LastName: chat.LastName, Username: chat.Username,
@@ -1500,7 +1523,7 @@ func premiumTargetDetails(id int64, user *store.KnownUser) string {
 		}
 		username = strings.TrimPrefix(user.Username, "@")
 	}
-	out := fmt.Sprintf("👤 <b>User:</b> <a href="tg://user?id=%d">%s</a>\n🆔 <b>User ID:</b> <code>%d</code>",
+	out := fmt.Sprintf("👤 <b>User:</b> <a href=\\"tg://user?id=%d\\">%s</a>\\n🆔 <b>User ID:</b> <code>%d</code>",
 		id, htmlEscape(name), id)
 	if username != "" {
 		out += "\n🔗 <b>Username:</b> @" + htmlEscape(username)
