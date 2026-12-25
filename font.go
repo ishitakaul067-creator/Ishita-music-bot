@@ -93,10 +93,10 @@ func (a *App) cmdFonts(m *telegram.Message) {
 		return
 	}
 	var b strings.Builder
-	b.WriteString("<b>✦ 15 FONT STYLES</b>\n")
-	b.WriteString("<i>Reply to any text and use /font 1 to /font 15.</i>\n\n")
+	b.WriteString("✦ 15 FONT STYLES\n")
+	b.WriteString("Reply to any text and use /font 1 to /font 15.\n\n")
 	for i, f := range fontAlphabets {
-		fmt.Fprintf(&b, "<b>%02d · %s</b>\n<code>%s</code>\n\n",
+		fmt.Fprintf(&b, "%02d · %s\n%s\n\n",
 			i+1, f.name, htmlEscape(transformFont("Ishita Music 123", f)))
 	}
 	_, _ = a.tg.SendMessagePlain(m.Chat.ID, b.String())
