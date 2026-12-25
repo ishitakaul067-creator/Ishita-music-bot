@@ -2,13 +2,28 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
 )
 
+// messagePermalink returns a Telegram deep link when the group supports one.
+func messagePermalink(chat *telegram.Chat, messageID int) string {
+	if chat == nil || messageID <= 0 {
+		return ""
+	}
+	if strings.TrimSpace(chat.Username) != "" {
+		return fmt.Sprintf("https://t.me/%s/%d", strings.TrimPrefix(chat.Username, "@"), messageID)
+	}
+	id := strconv.FormatInt(chat.ID, 10)
+	if strings.HasPrefix(id, "-100") {
+		return fmt.Sprintf("https://t.me/c/%s/%d", strings.TrimPrefix(id, "-100"), messageID)
+	}
+	return ""
+}
+
 // cmdReport sends a replied-to group message to the configured main owners.
-// This provides a manual review path for media the text filter cannot inspect.
 func (a *App) cmdReport(m *telegram.Message) {
 	if m == nil || m.From == nil {
 		return
@@ -31,7 +46,9 @@ func (a *App) cmdReport(m *telegram.Message) {
 		reporter = "Unknown"
 	}
 	target := "Unknown"
+	targetID := int64(0)
 	if m.ReplyToMessage.From != nil {
+		targetID = m.ReplyToMessage.From.ID
 		target = strings.TrimSpace(m.ReplyToMessage.From.FirstName + " " + m.ReplyToMessage.From.LastName)
 		if target == "" {
 			target = "Unknown"
@@ -41,10 +58,18 @@ func (a *App) cmdReport(m *telegram.Message) {
 	if group == "" {
 		group = "Group"
 	}
+	reportedUser := htmlEscape(target)
+	if targetID > 0 {
+		reportedUser = fmt.Sprintf("<a href=\"tg://user?id=%d\">%s</a>", targetID, htmlEscape(target))
+	}
+	seeMessage := ""
+	if link := messagePermalink(m.Chat, m.ReplyToMessage.MessageID); link != "" {
+		seeMessage = fmt.Sprintf("\n🔎 <a href=\"%s\">See message</a>", htmlEscape(link))
+	}
 	header := fmt.Sprintf(
-		"🚩 <b>Group message report</b>\n\n📍 Group: %s\n🆔 Chat: <code>%d</code>\n👤 Reporter: <a href=\"tg://user?id=%d\">%s</a> (<code>%d</code>)\n🎯 Reported user: %s\n📝 Message ID: <code>%d</code>",
+		"🚩 <b>Group message report</b>\n\n📍 Group: %s\n🆔 Chat: <code>%d</code>\n👤 Reporter: <a href=\"tg://user?id=%d\">%s</a> (<code>%d</code>)\n🎯 Reported user: %s\n📝 Message ID: <code>%d</code>%s",
 		htmlEscape(group), m.Chat.ID, m.From.ID, htmlEscape(reporter), m.From.ID,
-		htmlEscape(target), m.ReplyToMessage.MessageID,
+		reportedUser, m.ReplyToMessage.MessageID, seeMessage,
 	)
 
 	delivered := 0
