@@ -385,10 +385,10 @@ func (a *App) cmdBotToken(m *telegram.Message) {
 		return
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "🔐 <b>Clone Bot Accounts: %d</b>\\n\\n", len(all))
+	fmt.Fprintf(&b, "🔐 <b>Clone Bot Accounts: %d</b>\n\n", len(all))
 	for i, clone := range all {
 		if i >= 40 {
-			fmt.Fprintf(&b, "…and %d more\\n", len(all)-i)
+			fmt.Fprintf(&b, "…and %d more\n", len(all)-i)
 			break
 		}
 		name := "Name unavailable"
@@ -402,8 +402,8 @@ func (a *App) cmdBotToken(m *telegram.Message) {
 		if len(clone.Token) > 8 {
 			tokenHint = clone.Token[:5] + "••••••" + clone.Token[len(clone.Token)-4:]
 		}
-		fmt.Fprintf(&b, "<b>%d. %s</b>\\n👤 Name: %s\\n🔗 Username: @%s\\n🆔 Bot ID: <code>%d</code>\\n🔑 Token: <code>%s</code>\\n👑 Owner ID: <code>%d</code>\\n\\n",
-			i+1, htmlEscape(name), htmlEscape(name), htmlEscape(username), clone.BotID, htmlEscape(tokenHint), clone.OwnerID)
+		fmt.Fprintf(&b, "<b>Clone Bot #%d</b>\n👤 Name: %s\n🔗 Username: @%s\n🆔 Bot ID: <code>%d</code>\n🔑 Token: <code>%s</code>\n👑 Owner ID: <code>%d</code>\n\n",
+			i+1, htmlEscape(name), htmlEscape(username), clone.BotID, htmlEscape(tokenHint), clone.OwnerID)
 	}
 	if len(all) == 0 {
 		b.WriteString("No saved clone bots found.")
