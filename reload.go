@@ -48,12 +48,12 @@ func (a *App) cmdReset(m *telegram.Message) {
 	token := strings.TrimSpace(os.Getenv("RAILWAY_API_TOKEN"))
 	if token == "" {
 		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"⚠️ <b>Railway reset is not configured.</b>\n\nAdd <code>RAILWAY_API_TOKEN</code> to the Ishita-music-bot Railway Variables, then redeploy.", nil)
+			"⚠️ <b>Reset is not configured.</b>\n\nThe restart service is not connected yet. Please contact the bot administrator.", nil)
 		return
 	}
 
 	_, _ = a.tg.SendMessage(m.Chat.ID,
-		"♻️ <b>Railway reset requested.</b>\n\nChecking the latest deployment and preparing a container restart…", nil)
+		"♻️ <b>System reset requested.</b>\n\nChecking the service and preparing to restart…", nil)
 
 	go func(chatID int64) {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
@@ -71,12 +71,12 @@ func (a *App) cmdReset(m *telegram.Message) {
 
 		var latest railwayLatestDeployment
 		if err := railwayGraphQL(ctx, token, query, &latest); err != nil {
-			a.sendResetResult(chatID, "❌ Railway status check failed: "+err.Error())
+			a.sendResetResult(chatID, "❌ Could not check the current service status. Please try again later.")
 			return
 		}
 		if latest.ServiceInstance == nil || latest.ServiceInstance.LatestDeployment == nil ||
 			latest.ServiceInstance.LatestDeployment.ID == "" {
-			a.sendResetResult(chatID, "❌ Railway did not return a current deployment for this service.")
+			a.sendResetResult(chatID, "❌ The current service could not be found. No changes were made.")
 			return
 		}
 
@@ -95,15 +95,15 @@ func (a *App) cmdReset(m *telegram.Message) {
 			DeploymentRestart bool `json:"deploymentRestart"`
 		}
 		if err := railwayGraphQL(ctx, token, mutation, &result); err != nil {
-			a.sendResetResult(chatID, "❌ Railway restart failed: "+err.Error())
+			a.sendResetResult(chatID, "❌ The restart could not be completed. Please try again later.")
 			return
 		}
 		if !result.DeploymentRestart {
-			a.sendResetResult(chatID, "❌ Railway did not accept the restart request.")
+			a.sendResetResult(chatID, "❌ The restart request was not accepted. Please try again later.")
 			return
 		}
 		a.sendResetResult(chatID,
-			"✅ <b>Railway restart triggered.</b>\n\nThe existing deployment is restarting; no rebuild was started.")
+			"✅ <b>System restart started.</b>\n\nIshita Music is restarting now. Please wait a moment.")
 	}(m.Chat.ID)
 }
 
