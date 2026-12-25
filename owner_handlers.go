@@ -143,7 +143,7 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		"Manage additional owners and their permissions.\n\n" +
 		"/addowner USER_ID - Add an owner\n" +
 		"/removeowner USER_ID - Remove an owner\n" +
-		"/owners - List additional owners" +
+		"/owners - List additional owners\n" +
 		"/reload - Refresh bot commands, premium cache and webhook"
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
