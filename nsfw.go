@@ -136,6 +136,7 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 		}
 	}
 
+	a.recordAudit(m.From.ID, m.From.ID, m.Chat.ID, "SAFETY_FILTER_REMOVAL")
 	err := a.tg.DeleteMessage(m.Chat.ID, m.MessageID)
 	if err != nil {
 		a.log.Warn("could not remove adult-content message; check delete-message permission", "chat_id", m.Chat.ID, "message_id", m.MessageID, "err", err)
@@ -171,6 +172,7 @@ func (a *App) cmdNSFW(m *telegram.Message, args string) {
 			return
 		}
 		nsfwSettingsCache.Store(m.Chat.ID, true)
+		a.recordAudit(m.From.ID, 0, m.Chat.ID, "SAFETY_FILTER_ENABLED")
 		_, _ = a.tg.SendMessage(m.Chat.ID, "🛡️ <b>Group safety filter enabled.</b>\nExplicit text and known adult links will be removed.", nil)
 	case "off":
 		if a.db == nil {
@@ -185,6 +187,7 @@ func (a *App) cmdNSFW(m *telegram.Message, args string) {
 			return
 		}
 		nsfwSettingsCache.Store(m.Chat.ID, false)
+		a.recordAudit(m.From.ID, 0, m.Chat.ID, "SAFETY_FILTER_DISABLED")
 		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Group safety filter disabled.</b>", nil)
 	case "", "status":
 		status := "ON 🛡️"
