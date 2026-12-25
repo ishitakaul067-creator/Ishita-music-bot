@@ -9,6 +9,7 @@ import (
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/admin"
 	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
+	"github.com/ishitakaul07-exe/Ishita-music/internal/store"
 )
  
 // recordAudit stores security-relevant actions without delaying command replies.
@@ -109,6 +110,7 @@ func (a *App) cmdBan(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ "+htmlEscape(controlError(err.Error())), nil)
 		return
 	}
+	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "BAN")
 	_, _ = a.tg.SendMessage(m.Chat.ID, "🔨 "+mentionHTML(targetID)+" is banned. Door's locked.", nil)
 }
 
@@ -126,6 +128,7 @@ func (a *App) cmdUnban(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ "+htmlEscape(controlError(err.Error())), nil)
 		return
 	}
+	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "UNBAN")
 	_, _ = a.tg.SendMessage(m.Chat.ID, "🕊 "+mentionHTML(targetID)+" is unbanned — welcome back.", nil)
 }
 
@@ -144,6 +147,7 @@ func (a *App) cmdKick(m *telegram.Message, args string) {
 		return
 	}
 	_ = a.tg.UnbanChatMember(m.Chat.ID, targetID) // immediately unban so they can rejoin — matches Python's kick_handler
+	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "KICK")
 	_, _ = a.tg.SendMessage(m.Chat.ID, "👢 "+mentionHTML(targetID)+" has been shown the door. They can rejoin.", nil)
 }
 
@@ -174,6 +178,7 @@ func (a *App) cmdMute(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ "+htmlEscape(controlError(err.Error())), nil)
 		return
 	}
+	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "MUTE")
 	_, _ = a.tg.SendMessage(m.Chat.ID, "🔇 "+mentionHTML(targetID)+" is muted. Peace and quiet.", nil)
 }
 
@@ -191,6 +196,7 @@ func (a *App) cmdUnmute(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ "+htmlEscape(controlError(err.Error())), nil)
 		return
 	}
+	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "UNMUTE")
 	_, _ = a.tg.SendMessage(m.Chat.ID, "🔊 "+mentionHTML(targetID)+" can talk again.", nil)
 }
 
@@ -219,6 +225,7 @@ func (a *App) cmdTmute(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ "+htmlEscape(controlError(err.Error())), nil)
 		return
 	}
+	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "TMUTE")
 	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted for %d minutes. See you then.", mentionHTML(targetID), minutes), nil)
 }
 
