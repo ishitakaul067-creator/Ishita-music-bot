@@ -283,7 +283,7 @@ func (c *Client) run(ctx context.Context, args []string) ([]byte, error) {
 			}
 		}
 		var execErr *exec.Error
-		if errors.As(err, &execErr) {
+		if errors.Is(err, exec.ErrNotFound) || errors.As(err, &execErr) {
 			return nil, errors.New("ytdlp: yt-dlp is not installed")
 		}
 		if msg == "" {
