@@ -100,7 +100,7 @@ func (a *App) cmdInfo(m *telegram.Message, args string) {
 	}
 
 	out := fmt.Sprintf(
-		"<b>User info</b>\n<b>ID</b>: <a href=\"tg://user?id=%d\"><code>%d</code></a>\n<b>First Name</b>: %s\n<b>Last Name</b>: %s\n<b>Username</b>: %s\n<b>User link</b>: <a href=\"tg://user?id=%d\">Open profile</a>\n<b>Status</b>: <code>%s</code>",
+		"<b><i>👤 USER PROFILE</i></b>\n\n<b>🆔 ID:</b> <a href=\"tg://user?id=%d\"><code>%d</code></a>\n<b>✨ First name:</b> %s\n<b>✨ Last name:</b> %s\n<b>🔗 Username:</b> %s\n<b>↗️ Profile:</b> <a href=\"tg://user?id=%d\">Open profile</a>\n<b>📍 Chat status:</b> <code>%s</code>",
 		target.ID, target.ID, htmlEscape(firstName), htmlEscape(lastName), htmlEscape(username), target.ID, htmlEscape(status),
 	)
 	_, _ = a.tg.SendMessage(m.Chat.ID, out, nil)
