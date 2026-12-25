@@ -106,7 +106,7 @@ func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.In
 
 		keyboard = append(keyboard, []telegram.InlineButton{
 			{
-				Text:         mark + " " + option.Label,
+				Text:         mark + " " + map[string]string{"moderation":"🛡️","say":"💬","broadcast":"📢","premium":"💎","clones":"🤖","live":"🎵","maintenance":"⚙️","stats":"📊","manage_owners":"👑"}[option.Key] + " " + option.Label,
 				CallbackData: fmt.Sprintf("admin_perm:%d:%d:%s", userID, mask, option.Key),
 			},
 		})
@@ -115,13 +115,13 @@ func ownerPermissionKeyboard(userID int64, p store.OwnerPermissions) telegram.In
 	keyboard = append(keyboard,
 		[]telegram.InlineButton{
 			{
-				Text:         "Confirm",
+				Text:         "💎 Confirm",
 				CallbackData: fmt.Sprintf("admin_confirm:%d:%d", userID, mask),
 			},
 		},
 		[]telegram.InlineButton{
 			{
-				Text:         "Cancel",
+				Text:         "✖️ Cancel",
 				CallbackData: "admin_cancel",
 			},
 		},
@@ -163,14 +163,14 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		return
 	}
 
-	text := "<b>Admin Panel</b>\n\n" +
-		"Manage additional admins and their permissions.\n\n" +
-		"/addadmin USER_ID - Add an admin\n" +
-		"/removeadmin USER_ID - Remove an admin\n" +
-		"/admins - List admins\n" +
-		"/editadmin USER_ID - Edit an admin\n" +
-		"/report - Reports are delivered to the main admin\n" +
-		"/reload - Refresh bot commands, premium cache and webhook"
+	text := "<b><i>👑 Admin Panel</i></b>\n\n" +
+		"💜 <b><i>Manage admins and permissions</i></b>\n\n" +
+		"➕ <b>/addadmin USER_ID</b> — Add an admin\n" +
+		"➖ <b>/removeadmin USER_ID</b> — Remove an admin\n" +
+		"👑 <b>/admins</b> — List admins\n" +
+		"⚙️ <b>/editadmin USER_ID</b> — Edit admin permissions\n" +
+		"🚨 <b>/report</b> — Send a report to the main admin\n" +
+		"🔄 <b>/reload</b> — Refresh commands, premium cache and webhook"
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
 }
@@ -184,24 +184,24 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 		return
 	}
 	if a.db == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Database is not available.</b>", nil)
 		return
 	}
 
 	args := strings.Fields(m.Text)
 	if len(args) < 2 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/addadmin USER_ID</code>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "📝 <b>Usage:</b> <code>/addadmin USER_ID</code>", nil)
 		return
 	}
 
 	userID, err := strconv.ParseInt(args[1], 10, 64)
 	if err != nil || userID <= 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ <b>Invalid user ID.</b>", nil)
 		return
 	}
 
 	if a.isMainOwner(userID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "The main owner already has full access.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "👑 <b>The main owner already has full access.</b>", nil)
 		return
 	}
 
@@ -210,18 +210,18 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 
 	existing, err := a.db.GetAdditionalOwner(ctx, userID)
 	if err != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not check this user in the database.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Could not check this user in the database.</b>", nil)
 		return
 	}
 	if existing != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "This user is already an admin.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "ℹ️ <b>This user is already an admin.</b>", nil)
 		return
 	}
 
 	var permissions store.OwnerPermissions
 
 	text := fmt.Sprintf(
-		"<b>Configure admin</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other admins is OFF by default.",
+		"<b><i>⚙️ Configure Admin</i></b>\n\n🆔 <b>User ID:</b> <code>%d</code>\n\n💎 Select permissions to grant.\n👑 <i>Manage other admins is OFF by default.</i>",
 		userID,
 	)
 
@@ -241,7 +241,7 @@ func (a *App) cmdOwners(m *telegram.Message) {
 func (a *App) adminListContent(ctx context.Context, page int) (string, telegram.InlineKeyboard, error) {
 	owners, err := a.db.ListAdditionalOwners(ctx)
 	if err != nil { return "", nil, err }
-	if len(owners) == 0 { return "No admins found.", nil, nil }
+	if len(owners) == 0 { return "👑 <b>No admins found.</b>", nil, nil }
 	if page < 0 { page = 0 }; if page >= len(owners) { page = len(owners)-1 }
 	o := owners[page]
 	name := strings.TrimSpace(o.FirstName)
@@ -267,17 +267,17 @@ func (a *App) adminListContent(ctx context.Context, page int) (string, telegram.
 		page+1, len(owners), name, o.UserID, username, ownerPermissionSummary(o.Permissions))
 	var kb telegram.InlineKeyboard
 	var nav []telegram.InlineButton
-	if page > 0 { nav = append(nav, telegram.InlineButton{Text:"‹ Previous", CallbackData:fmt.Sprintf("admin_list_page:%d",page-1)}) }
-	if page+1 < len(owners) { nav = append(nav, telegram.InlineButton{Text:"Next ›", CallbackData:fmt.Sprintf("admin_list_page:%d",page+1)}) }
+	if page > 0 { nav = append(nav, telegram.InlineButton{Text:"⬅️ Previous", CallbackData:fmt.Sprintf("admin_list_page:%d",page-1)}) }
+	if page+1 < len(owners) { nav = append(nav, telegram.InlineButton{Text:"Next ➡️", CallbackData:fmt.Sprintf("admin_list_page:%d",page+1)}) }
 	if len(nav)>0 { kb=append(kb,nav) }
 	return body, kb, nil
 }
 
 func (a *App) sendAdminListPage(chatID int64, page int) {
-	if a.db == nil { _, _ = a.tg.SendMessage(chatID,"Database is not available.",nil); return }
+	if a.db == nil { _, _ = a.tg.SendMessage(chatID,"⚠️ <b>Database is not available.</b>",nil); return }
 	ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second); defer cancel()
 	body,kb,err:=a.adminListContent(ctx,page)
-	if err!=nil { _,_=a.tg.SendMessage(chatID,"Could not load admins.",nil); return }
+	if err!=nil { _,_=a.tg.SendMessage(chatID,"⚠️ <b>Could not load admins.</b>",nil); return }
 	_,_=a.tg.SendMessage(chatID,body,kb)
 }
 
@@ -294,31 +294,31 @@ func (a *App) cmdEditOwner(m *telegram.Message) {
 		return
 	}
 	if a.db == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Database is not available.</b>", nil)
 		return
 	}
 	args := strings.Fields(m.Text)
 	if len(args) < 2 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/editadmin USER_ID</code>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "📝 <b>Usage:</b> <code>/editadmin USER_ID</code>", nil)
 		return
 	}
 	userID, err := strconv.ParseInt(args[1], 10, 64)
 	if err != nil || userID <= 0 || a.isMainOwner(userID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID. Main-admin permissions cannot be edited.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ <b>Invalid user ID.</b> Main-admin permissions cannot be edited.", nil)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	owner, err := a.db.GetAdditionalOwner(ctx, userID)
 	cancel()
 	if err != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not load this owner.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Could not load this admin.</b>", nil)
 		return
 	}
 	if owner == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "This user is not an admin. Use /addowner first.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "ℹ️ <b>This user is not an admin.</b> Use <code>/addadmin USER_ID</code> first.", nil)
 		return
 	}
-	text := fmt.Sprintf("<b>Edit admin permissions</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to keep or change.", userID)
+	text := fmt.Sprintf("<b><i>⚙️ Edit Admin Permissions</i></b>\n\n🆔 <b>User ID:</b> <code>%d</code>\n\n💎 Select permissions to keep or change.", userID)
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, ownerPermissionKeyboard(userID, owner.Permissions))
 }
 
@@ -331,24 +331,24 @@ func (a *App) cmdRemoveOwner(m *telegram.Message) {
 		return
 	}
 	if a.db == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Database is not available.</b>", nil)
 		return
 	}
 
 	args := strings.Fields(m.Text)
 	if len(args) < 2 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/removeadmin USER_ID</code>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "📝 <b>Usage:</b> <code>/removeadmin USER_ID</code>", nil)
 		return
 	}
 
 	userID, err := strconv.ParseInt(args[1], 10, 64)
 	if err != nil || userID <= 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ <b>Invalid user ID.</b>", nil)
 		return
 	}
 
 	if a.isMainOwner(userID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "The main owner cannot be removed.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "👑 <b>The main owner cannot be removed.</b>", nil)
 		return
 	}
 
@@ -356,13 +356,13 @@ func (a *App) cmdRemoveOwner(m *telegram.Message) {
 	defer cancel()
 
 	if err := a.db.RemoveAdditionalOwner(ctx, userID); err != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not remove this owner.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Could not remove this admin.</b>", nil)
 		return
 	}
 
 	_, _ = a.tg.SendMessage(
 		m.Chat.ID,
-		fmt.Sprintf("Admin <code>%d</code> removed.", userID),
+		fmt.Sprintf("✅ <b>Admin removed:</b> <code>%d</code>", userID),
 		nil,
 	)
 }
@@ -379,7 +379,7 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		if !a.requireCallbackPermission(cq, "manage_owners") {
 			return true
 		}
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Cancelled.")
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "✖️ Cancelled.")
 		return true
 	}
 
@@ -390,14 +390,14 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 
 		parts := strings.SplitN(data, ":", 4)
 		if len(parts) != 4 {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid action.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Invalid action.")
 			return true
 		}
 
 		userID, err1 := strconv.ParseInt(parts[1], 10, 64)
 		maskValue, err2 := strconv.ParseUint(parts[2], 10, 16)
 		if err1 != nil || err2 != nil || userID <= 0 || a.isMainOwner(userID) {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user or permissions.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Invalid user or permissions.")
 			return true
 		}
 
@@ -409,7 +409,7 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 			}
 		}
 		if !validKey {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid permission.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Invalid permission.")
 			return true
 		}
 
@@ -417,14 +417,14 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		current := ownerPermissionValue(permissions, parts[3])
 		setOwnerPermission(&permissions, parts[3], !current)
 
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Permission updated.")
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "✅ Permission updated.")
 
 		if cq.Message != nil {
 			_ = a.tg.EditMessageText(
 				cq.Message.Chat.ID,
 				cq.Message.MessageID,
 				fmt.Sprintf(
-					"<b>Configure admin</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other admins is OFF by default.",
+					"<b><i>⚙️ Configure Admin</i></b>\n\n🆔 <b>User ID:</b> <code>%d</code>\n\n💎 Select permissions to grant.\n👑 <i>Manage other admins is OFF by default.</i>",
 					userID,
 				),
 				ownerPermissionKeyboard(userID, permissions),
@@ -440,19 +440,19 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 
 		parts := strings.SplitN(data, ":", 3)
 		if len(parts) != 3 {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid action.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Invalid action.")
 			return true
 		}
 
 		userID, err1 := strconv.ParseInt(parts[1], 10, 64)
 		maskValue, err2 := strconv.ParseUint(parts[2], 10, 16)
 		if err1 != nil || err2 != nil || userID <= 0 || a.isMainOwner(userID) {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid user or permissions.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Invalid user or permissions.")
 			return true
 		}
 
 		if a.db == nil {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Database unavailable.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "⚠️ Database unavailable.")
 			return true
 		}
 
@@ -462,7 +462,7 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		permissions := ownerPermissionsFromMask(uint16(maskValue))
 		owner, lookupErr := a.db.GetAdditionalOwner(ctx, userID)
 		if lookupErr != nil {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not load admin record.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "⚠️ Could not load admin record.")
 			return true
 		}
 		if owner == nil {
@@ -475,17 +475,17 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		owner.Permissions = permissions
 
 		if err := a.db.SaveAdditionalOwner(ctx, *owner); err != nil {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not save admin.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Could not save admin.")
 			return true
 		}
 
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Admin permissions saved.")
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "✅ Admin permissions saved.")
 
 		if cq.Message != nil {
 			_ = a.tg.EditMessageText(
 				cq.Message.Chat.ID,
 				cq.Message.MessageID,
-				fmt.Sprintf("Admin <code>%d</code> has been saved.", userID),
+				fmt.Sprintf("💎 <b>Admin permissions saved for:</b> <code>%d</code>", userID),
 				nil,
 			)
 		}
@@ -494,9 +494,9 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 
 	if strings.HasPrefix(data, "admin_list_page:") {
 		if !a.requireCallbackPermission(cq, "manage_owners") { return true }
-		if cq.Message == nil { _ = a.tg.AnswerCallbackQuery(cq.ID, "Message unavailable."); return true }
+		if cq.Message == nil { _ = a.tg.AnswerCallbackQuery(cq.ID, "⚠️ Message unavailable."); return true }
 		page, err := strconv.Atoi(strings.TrimPrefix(data, "admin_list_page:"))
-		if err != nil || page < 0 { _ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid page."); return true }
+		if err != nil || page < 0 { _ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Invalid page."); return true }
 		_ = a.tg.AnswerCallbackQuery(cq.ID, "")
 		a.editAdminListPage(cq.Message.Chat.ID, cq.Message.MessageID, page)
 		return true
