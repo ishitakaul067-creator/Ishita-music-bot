@@ -24,7 +24,7 @@ var botCommands = []telegram.BotCommand{
 	{Command: "ping", Description: "Check the bot is alive and how fast"},
 	{Command: "id", Description: "Show your Telegram ID"},
 	{Command: "info", Description: "Show detailed Telegram user information"},
-	{Command: "report", Description: "Report a replied-to group message"},
+	{Command: "report", Description: "Report this group message"},
 	{Command: "clone", Description: "Make your own copy of this bot"},
 	{Command: "help", Description: "All commands, by category"},
 	{Command: "start", Description: "Show the home screen"},
