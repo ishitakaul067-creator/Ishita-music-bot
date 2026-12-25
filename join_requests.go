@@ -40,7 +40,7 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 	}
 
 	message := fmt.Sprintf(
-		"Welcome, %s.\\n\\nYour request to join %s has been received.\\n\\nWhile you wait, explore <a href=\"https://t.me/Ishiivibesbot\">Ishita Music Bot</a>.\\n\\n• High Quality Music\\n• Fast &amp; Smooth Playback\\n• Stable Experience\\n\\nUse /start to begin.",
+		"Welcome, %s.\n\nYour request to join %s has been received.\n\nWhile you wait, explore <a href=\"https://t.me/Ishiivibesbot\">Ishita Music Bot</a>.\n\n• High Quality Music\n• Fast &amp; Smooth Playback\n• Stable Experience\n\nUse /start to begin.",
 		htmlEscape(name), htmlEscape(chatTitle),
 	)
 
