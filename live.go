@@ -18,7 +18,7 @@ const liveProbeTimeout = 8 * time.Second
 // each server is actually running, and how many chats the router has placed
 // on it. Owner-only, because it exposes the server topology.
 func (a *App) cmdLive(m *telegram.Message) {
-	if m.From == nil || m.From.ID != a.ownerID {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "live") {
 		return
 	}
 
