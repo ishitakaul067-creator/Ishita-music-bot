@@ -359,6 +359,7 @@ func (a *App) cmdRemoveOwner(m *telegram.Message) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Could not remove this admin.</b>", nil)
 		return
 	}
+	a.recordAudit(m.From.ID, userID, m.Chat.ID, "ADMIN_REMOVED")
 
 	_, _ = a.tg.SendMessage(
 		m.Chat.ID,
@@ -465,7 +466,9 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 			_ = a.tg.AnswerCallbackQuery(cq.ID, "⚠️ Could not load admin record.")
 			return true
 		}
+		auditAction := "ADMIN_PERMISSIONS_UPDATED"
 		if owner == nil {
+			auditAction = "ADMIN_ADDED"
 			owner = &store.AdditionalOwner{
 				UserID:  userID,
 				AddedBy: cq.From.ID,
@@ -478,6 +481,9 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 			_ = a.tg.AnswerCallbackQuery(cq.ID, "❌ Could not save admin.")
 			return true
 		}
+		chatID := int64(0)
+		if cq.Message != nil { chatID = cq.Message.Chat.ID }
+		a.recordAudit(cq.From.ID, userID, chatID, auditAction)
 
 		_ = a.tg.AnswerCallbackQuery(cq.ID, "✅ Admin permissions saved.")
 
