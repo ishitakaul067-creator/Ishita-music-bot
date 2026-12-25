@@ -29,29 +29,8 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 	if request == nil || request.From.ID == 0 || request.UserChatID == 0 {
 		return
 	}
-	if a.db == nil {
-		a.log.Warn("join request received but MongoDB is unavailable", "chat_id", request.Chat.ID)
-		return
-	}
 
-	token, err := newJoinRequestToken()
-	if err != nil {
-		a.log.Error("could not create join-request token", "err", err)
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	err = a.db.SaveJoinRequest(ctx, store.JoinRequestRecord{
-		Token: token, ChatID: request.Chat.ID, UserID: request.From.ID,
-		UserChatID: request.UserChatID, CreatedAt: time.Now().Unix(),
-	})
-	cancel()
-	if err != nil {
-		a.log.Error("could not persist join request", "chat_id", request.Chat.ID, "user_id", request.From.ID, "err", err)
-		return
-	}
-
-	name := request.From.FirstName
+	name := strings.TrimSpace(strings.Join([]string{request.From.FirstName, request.From.LastName}, " "))
 	if name == "" {
 		name = "there"
 	}
@@ -59,29 +38,56 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 	if chatTitle == "" {
 		chatTitle = "the group"
 	}
-	caption := fmt.Sprintf(
-		"⚡ ENTRY REQUEST RECEIVED\n\nHEY %s 👋\n\nYOUR REQUEST TO JOIN %s HAS BEEN RECEIVED!\n\nMEANWHILE, STREAM LOSSLESS MUSIC WITH ISHITA MUSIC! 🎵",
+
+	message := fmt.Sprintf(
+		"Welcome, %s.\\n\\nYour request to join %s has been received.\\n\\nWhile you wait, explore <a href=\"https://t.me/Ishiivibesbot\">Ishita Music Bot</a>.\\n\\n• High Quality Music\\n• Fast &amp; Smooth Playback\\n• Stable Experience\\n\\nUse /start to begin.",
 		htmlEscape(name), htmlEscape(chatTitle),
 	)
-	keyboard := telegram.InlineKeyboard{
-		{{Text: "✓ VERIFY", CallbackData: "jr_verify:" + token, Style: telegram.StyleSuccess}},
-		{
-			{Text: "SUPPORT", URL: joinRequestSupportURL},
-			{Text: "UPDATES", URL: joinRequestUpdatesURL},
-		},
+
+	// Send the welcome even if MongoDB is unavailable. The verification
+	// button is included only when its token has been persisted successfully.
+	var keyboard telegram.InlineKeyboard
+	if a.db != nil {
+		token, err := newJoinRequestToken()
+		if err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			err = a.db.SaveJoinRequest(ctx, store.JoinRequestRecord{
+				Token: token, ChatID: request.Chat.ID, UserID: request.From.ID,
+				UserChatID: request.UserChatID, CreatedAt: time.Now().Unix(),
+			})
+			cancel()
+		}
+		if err == nil {
+			keyboard = telegram.InlineKeyboard{
+				{{Text: "✓ VERIFY", CallbackData: "jr_verify:" + token, Style: telegram.StyleSuccess}},
+				{
+					{Text: "SUPPORT", URL: joinRequestSupportURL},
+					{Text: "UPDATES", URL: joinRequestUpdatesURL},
+				},
+			}
+		} else {
+			a.log.Warn("join-request verification setup failed; sending welcome without verify button", "user_id", request.From.ID, "err", err)
+		}
+	} else {
+		a.log.Warn("MongoDB unavailable; sending join-request welcome without verify button", "chat_id", request.Chat.ID)
 	}
 
-	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
-	banners, listErr := a.db.ListJoinBanners(ctx)
-	cancel()
-	if listErr != nil {
-		a.log.Warn("could not load join-request banners", "err", listErr)
-	}
+	// Preserve rotating banners when configured; otherwise use a plain text DM.
 	var sendErr error
-	if len(banners) > 0 {
-		_, sendErr = a.tg.SendPhoto(request.UserChatID, banners[mathrand.Intn(len(banners))], caption, keyboard)
+	if a.db != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		banners, listErr := a.db.ListJoinBanners(ctx)
+		cancel()
+		if listErr != nil {
+			a.log.Warn("could not load join-request banners", "err", listErr)
+		}
+		if len(banners) > 0 {
+			_, sendErr = a.tg.SendPhoto(request.UserChatID, banners[mathrand.Intn(len(banners))], message, keyboard)
+		} else {
+			_, sendErr = a.tg.SendCachedPhoto(request.UserChatID, "join-request-default", assets.DP, message, keyboard)
+		}
 	} else {
-		_, sendErr = a.tg.SendCachedPhoto(request.UserChatID, "join-request-default", assets.DP, caption, keyboard)
+		_, sendErr = a.tg.SendMessage(request.UserChatID, message, keyboard)
 	}
 	if sendErr != nil {
 		a.log.Warn("could not send join-request welcome", "user_chat_id", request.UserChatID, "user_id", request.From.ID, "err", sendErr)
