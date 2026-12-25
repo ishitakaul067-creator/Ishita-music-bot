@@ -77,7 +77,7 @@ func (a *App) cmdFont(m *telegram.Message, args string) {
 		return
 	}
 	result := transformFont(source, fontAlphabets[n-1])
-	_, _ = a.tg.SendReplyMessage(m.Chat.ID, m.ReplyToMessage.MessageID, htmlEscape(result))
+	_, _ = a.tg.SendReplyMessagePlain(m.Chat.ID, m.ReplyToMessage.MessageID, result)
 }
 
 func fontList() string {
@@ -99,5 +99,5 @@ func (a *App) cmdFonts(m *telegram.Message) {
 		fmt.Fprintf(&b, "<b>%02d · %s</b>\n<code>%s</code>\n\n",
 			i+1, f.name, htmlEscape(transformFont("Ishita Music 123", f)))
 	}
-	_, _ = a.tg.SendMessage(m.Chat.ID, b.String(), nil)
+	_, _ = a.tg.SendMessagePlain(m.Chat.ID, b.String())
 }
