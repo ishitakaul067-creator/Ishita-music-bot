@@ -319,34 +319,28 @@ func (a *App) processUpdate(u telegram.Update) {
 	case u.Message != nil:
 		a.clones.remember(u.Message.Chat.ID, a)
 
+		// Do not make a user's command wait for analytics/registration writes
+		// or owner notifications. These are independent side effects; run them
+		// after dispatch so /start, /id and other replies can begin immediately.
 		if !a.isClone {
-			a.notifyOwner(u.Message)
-		}
+			msg := u.Message
+			go func() {
+				a.notifyOwner(msg)
 
-		if !a.isClone && a.db != nil &&
-			u.Message.Chat.Type == "private" &&
-			u.Message.From != nil {
+				if a.db != nil && msg.Chat.Type == "private" && msg.From != nil {
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					err := a.db.SaveKnownUser(
+						ctx, msg.From.ID, msg.Chat.ID,
+						msg.From.FirstName, msg.From.LastName, msg.From.Username,
+					)
+					cancel()
+					if err != nil {
+						a.log.Debug("SaveKnownUser failed", "user_id", msg.From.ID, "err", err)
+					}
+				}
 
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			err := a.db.SaveKnownUser(
-				ctx,
-				u.Message.From.ID,
-				u.Message.Chat.ID,
-				u.Message.From.FirstName,
-				u.Message.From.LastName,
-				u.Message.From.Username,
-			)
-			cancel()
-
-			if err != nil {
-				a.log.Debug("SaveKnownUser failed",
-					"user_id", u.Message.From.ID,
-					"err", err)
-			}
-		}
-
-		if !a.isClone {
-			a.registerBroadcastChat(u.Message.Chat)
+				a.registerBroadcastChat(msg.Chat)
+			}()
 		}
 
 		a.handleMessage(u.Message)
