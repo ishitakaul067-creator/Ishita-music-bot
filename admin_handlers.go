@@ -39,7 +39,7 @@ func (a *App) requireGroupAdmin(m *telegram.Message) bool {
 }
 
 func mentionHTML(userID int64) string {
-	return fmt.Sprintf(`<a href="tg://id?id=%d">%d</a>`, userID, userID)
+	return fmt.Sprintf(`<a href="tg://user?id=%d">%d</a>`, userID, userID)
 }
 
 func (a *App) cmdBan(m *telegram.Message, args string) {
