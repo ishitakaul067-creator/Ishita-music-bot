@@ -105,3 +105,40 @@ func (a *App) cmdInfo(m *telegram.Message, args string) {
 	)
 	_, _ = a.tg.SendMessage(m.Chat.ID, out, nil)
 }
+
+
+// cmdStats shows a compact, database-backed service overview to authorized staff.
+func (a *App) cmdStats(m *telegram.Message) {
+	if m == nil || !a.requireOwnerPermission(m, "stats") { return }
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 <b>Statistics require the database.</b>", nil)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	users, err := a.db.CountKnownUsers(ctx)
+	if err != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Couldn't load user statistics.", nil); return }
+	groups, err := a.db.ListBroadcastChats(ctx)
+	if err != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Couldn't load group statistics.", nil); return }
+	premium, err := a.db.ListPremiumUsers(ctx)
+	if err != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Couldn't load premium statistics.", nil); return }
+	clones, err := a.db.ListCloneBots(ctx)
+	if err != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Couldn't load clone statistics.", nil); return }
+	activeQueues := 0
+	queuedSongs := 0
+	for _, songs := range a.queue.Snapshot() {
+		if len(songs) == 0 { continue }
+		activeQueues++
+		queuedSongs += len(songs)
+	}
+	out := fmt.Sprintf("<b><i>📊 ISHITA MUSIC · STATISTICS</i></b>\n\n"+
+		"👥 <b>Known users:</b> <code>%d</code>\n"+
+		"💬 <b>Registered groups:</b> <code>%d</code>\n"+
+		"💎 <b>Premium accounts:</b> <code>%d</code>\n"+
+		"🤖 <b>Clone bots:</b> <code>%d</code>\n"+
+		"🎧 <b>Active queues:</b> <code>%d</code>\n"+
+		"🎶 <b>Songs in queues:</b> <code>%d</code>\n\n"+
+		"🕒 <i>Live snapshot · not lifetime totals</i>",
+		users, len(groups), len(premium), len(clones), activeQueues, queuedSongs)
+	_, _ = a.tg.SendMessage(m.Chat.ID, out, nil)
+}
