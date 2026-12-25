@@ -170,6 +170,8 @@ func (m *Manager) Restore(saved map[int64][]Song) {
 		if len(songs) == 0 {
 			continue
 		}
-		m.queue[chatID] = songs
+		copied := make([]Song, len(songs))
+		copy(copied, songs)
+		m.queue[chatID] = copied
 	}
 }
