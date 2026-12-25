@@ -560,6 +560,45 @@ func (a *App) handleMessage(m *telegram.Message) {
 	case "/owners":
 		a.cmdOwners(m)
 	}
+
+	// Add a real, clickable Telegram user tag after every recognised command.
+	// This is deliberately separate from ordinary mentions: Telegram resolves
+	// tg://user?id links to the sender's profile even when they have no username.
+	if isBotCommand(cmd) {
+		a.sendCommandTag(m)
+	}
+}
+
+func isBotCommand(cmd string) bool {
+	switch cmd {
+	case "/start", "/play", "/skip", "/next", "/stop", "/end",
+		"/pause", "/resume", "/unpause", "/queue", "/clear", "/ping",
+		"/help", "/playlist", "/id", "/report", "/clone", "/unclone",
+		"/clones", "/resetclones", "/reload", "/maintenance", "/off", "/on",
+		"/banner", "/bannerlist", "/removebanner", "/nsfw",
+		"/ban", "/unban", "/kick", "/mute", "/unmute", "/tmute",
+		"/prime", "/unprime", "/checkprime", "/primelist",
+		"/broadcast", "/bstatus", "/bcancel", "/dbroadcast", "/say", "/dsay",
+		"/groups", "/users", "/live", "/owner", "/addowner", "/editowner",
+		"/removeowner", "/owners":
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *App) sendCommandTag(m *telegram.Message) {
+	if m == nil || m.From == nil || m.From.IsBot {
+		return
+	}
+	name := strings.TrimSpace(strings.TrimSpace(m.From.FirstName + " " + m.From.LastName))
+	if name == "" {
+		name = "User"
+	}
+	tag := fmt.Sprintf("👤 <a href=\"tg://user?id=%d\">%s</a>", m.From.ID, htmlEscape(name))
+	if _, err := a.tg.SendMessage(m.Chat.ID, tag, nil); err != nil {
+		a.log.Debug("command user tag failed", "chat_id", m.Chat.ID, "user_id", m.From.ID, "err", err)
+	}
 }
 
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
