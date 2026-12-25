@@ -66,7 +66,8 @@ var helpAdminText = "🛡️ <b>ᴀᴅᴍɪɴ &amp; ᴍᴏᴅᴇʀᴀᴛɪᴏɴ<
 	helpCmd("/tmute @user &lt;minutes&gt;", "Temporarily mute for a set duration.") +
 	helpCmd("/kick @user", "Kick (ban + unban) a user immediately.") +
 	helpCmd("/ban @user", "Ban a user.") +
-	helpCmd("/unban @user", "Unban a previously banned user.")
+	helpCmd("/unban @user", "Unban a previously banned user.") +
+	helpCmd("/nsfw on/off", "Enable or disable the group adult-text and known adult-link filter.")
 
 var helpPlaylistText = "✨ <b>ᴘʟᴀʏʟɪsᴛ</b>\n" +
 	helpCmd("/playlist", "View your saved songs — tap any one to play or remove it.") +
