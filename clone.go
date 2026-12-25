@@ -211,7 +211,7 @@ func (a *App) cmdClone(m *telegram.Message, args string) {
 		return
 	}
 	userID := m.From.ID
-	if existing != nil && existing.OwnerID != userID && userID != a.ownerID {
+	if existing != nil && existing.OwnerID != userID && !a.isMainOwner(userID) {
 		_, _ = a.tg.SendMessage(chatID, "❌ That bot is already set up by someone else.", nil)
 		return
 	}
@@ -333,7 +333,7 @@ func (a *App) cmdClones(m *telegram.Message) {
 // current WEBHOOK_URL — for after this app is renamed, moved or redeployed
 // somewhere new.
 func (a *App) cmdResetClones(m *telegram.Message) {
-	if m.From == nil || m.From.ID != a.ownerID || a.db == nil {
+	if m == nil || m.From == nil || !a.hasOwnerPermission(m.From.ID, "clones") || a.db == nil {
 		return
 	}
 	base := a.cloneBaseURL()
