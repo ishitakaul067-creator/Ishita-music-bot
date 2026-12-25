@@ -551,6 +551,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdSay(m, args)
 	case "/dsay":
 		a.cmdDSay(m)
+	case "/audit":
+		a.cmdAudit(m, args)
 	case "/groups":
 		a.cmdGroups(m, args)
 	case "/id":
