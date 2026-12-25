@@ -74,22 +74,28 @@ func (a *App) cmdInfo(m *telegram.Message, args string) {
 		member, err := a.tg.GetChatMember(m.Chat.ID, target.ID)
 		if err == nil && member != nil {
 			switch member.Status {
-			case "creator", "administrator", "member", "restricted":
-				status = member.Status
+			case "creator":
+				status = "Owner"
+			case "administrator":
+				status = "Admin"
+			case "member", "restricted":
+				status = "Member"
 			case "left", "kicked":
 				status = "not in chat"
 			default:
 				status = "unknown"
 			}
-		} else {
+		} else if err != nil {
 			errText := strings.ToLower(err.Error())
 			if strings.Contains(errText, "user not found") ||
 				strings.Contains(errText, "participant_id_invalid") ||
 				strings.Contains(errText, "user_id_invalid") {
 				status = "not in chat"
 			} else {
-				status = "unknown (Telegram could not verify)"
+				status = "unknown"
 			}
+		} else {
+			status = "unknown"
 		}
 	} else if m.Chat.Type == "private" && m.Chat.ID == target.ID {
 		status = "private chat"
