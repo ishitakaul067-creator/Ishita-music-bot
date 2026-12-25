@@ -221,59 +221,61 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 	)
 }
 
-// /owners
+// /admins shows one admin per page.
 func (a *App) cmdOwners(m *telegram.Message) {
-	if m == nil || m.From == nil {
-		return
-	}
-	if !a.requireOwnerPermission(m, "manage_owners") {
-		return
-	}
-	if a.db == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Database is not available.", nil)
-		return
-	}
+	if m == nil || m.From == nil || !a.requireOwnerPermission(m, "manage_owners") { return }
+	a.sendAdminListPage(m.Chat.ID, 0)
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
+func (a *App) adminListContent(ctx context.Context, page int) (string, telegram.InlineKeyboard, error) {
 	owners, err := a.db.ListAdditionalOwners(ctx)
-	if err != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Could not load admins.", nil)
-		return
-	}
-
-	if len(owners) == 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "No admins found.", nil)
-		return
-	}
-
-	var out strings.Builder
-	out.WriteString("<b>Admins</b>\n\n")
-
-	for i, owner := range owners {
-		name := owner.FirstName
-		if name == "" {
-			name = "Unknown"
+	if err != nil { return "", nil, err }
+	if len(owners) == 0 { return "No admins found.", nil, nil }
+	if page < 0 { page = 0 }; if page >= len(owners) { page = len(owners)-1 }
+	o := owners[page]
+	name := strings.TrimSpace(o.FirstName + " " + o.LastName)
+	username := strings.TrimPrefix(o.Username, "@")
+	if name == "" || username == "" {
+		if known, e := a.db.FindKnownUserByID(ctx, o.UserID); e == nil && known != nil {
+			if name == "" { name = strings.TrimSpace(known.FirstName + " " + known.LastName) }
+			if username == "" { username = strings.TrimPrefix(known.Username, "@") }
 		}
-
-		username := "Not available"
-		if owner.Username != "" {
-			username = "@" + strings.TrimPrefix(owner.Username, "@")
-		}
-
-		fmt.Fprintf(
-			&out,
-			"%d. %s\nID: <code>%d</code>\nUsername: %s\nPermissions: %s\n\n",
-			i+1,
-			name,
-			owner.UserID,
-			username,
-			ownerPermissionSummary(owner.Permissions),
-		)
 	}
+	if name == "" || username == "" {
+		if chat, e := a.tg.GetChat(o.UserID); e == nil && chat != nil {
+			if name == "" { name = strings.TrimSpace(chat.FirstName + " " + chat.LastName) }
+			if username == "" { username = strings.TrimPrefix(chat.Username, "@") }
+			if o.FirstName == "" { o.FirstName = chat.FirstName }
+			if o.LastName == "" { o.LastName = chat.LastName }
+			if o.Username == "" { o.Username = chat.Username }
+			_ = a.db.SaveAdditionalOwner(ctx, o)
+		}
+	}
+	if name == "" { name = "Name unavailable" }
+	if username == "" { username = "Not available" } else { username = "@" + username }
+	body := fmt.Sprintf("<b>Admins</b> · %d/%d\n\n<b>%s</b>\nID: <code>%d</code>\nUsername: %s\n\n<b>Permissions</b>\n%s",
+		page+1, len(owners), name, o.UserID, username, ownerPermissionSummary(o.Permissions))
+	var kb telegram.InlineKeyboard
+	var nav []telegram.InlineButton
+	if page > 0 { nav = append(nav, telegram.InlineButton{Text:"‹ Previous", CallbackData:fmt.Sprintf("admin_list_page:%d",page-1)}) }
+	if page+1 < len(owners) { nav = append(nav, telegram.InlineButton{Text:"Next ›", CallbackData:fmt.Sprintf("admin_list_page:%d",page+1)}) }
+	if len(nav)>0 { kb=append(kb,nav) }
+	return body, kb, nil
+}
 
-	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
+func (a *App) sendAdminListPage(chatID int64, page int) {
+	if a.db == nil { _, _ = a.tg.SendMessage(chatID,"Database is not available.",nil); return }
+	ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second); defer cancel()
+	body,kb,err:=a.adminListContent(ctx,page)
+	if err!=nil { _,_=a.tg.SendMessage(chatID,"Could not load admins.",nil); return }
+	_,_=a.tg.SendMessage(chatID,body,kb)
+}
+
+func (a *App) editAdminListPage(chatID int64, messageID int, page int) {
+	if a.db == nil { return }
+	ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second); defer cancel()
+	body,kb,err:=a.adminListContent(ctx,page); if err!=nil { return }
+	_ = a.tg.EditMessageText(chatID,messageID,body,kb)
 }
 
 // /editowner USER_ID
@@ -477,6 +479,16 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 				nil,
 			)
 		}
+		return true
+	}
+
+	if strings.HasPrefix(data, "admin_list_page:") {
+		if !a.requireCallbackPermission(cq, "manage_owners") { return true }
+		if cq.Message == nil { _ = a.tg.AnswerCallbackQuery(cq.ID, "Message unavailable."); return true }
+		page, err := strconv.Atoi(strings.TrimPrefix(data, "admin_list_page:"))
+		if err != nil || page < 0 { _ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid page."); return true }
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "")
+		a.editAdminListPage(cq.Message.Chat.ID, cq.Message.MessageID, page)
 		return true
 	}
 
