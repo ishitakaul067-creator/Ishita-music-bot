@@ -456,7 +456,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 	case "/reload":
 		a.cmdReload(m)
 	case "/start":
-		a.cmdStart(m)
+		a.cmdStart(m, args)
 	case "/banner":
 		a.cmdJoinBanner(m)
 	case "/bannerlist":
@@ -561,44 +561,6 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdOwners(m)
 	}
 
-	// Add a real, clickable Telegram user tag after every recognised command.
-	// This is deliberately separate from ordinary mentions: Telegram resolves
-	// tg://user?id links to the sender's profile even when they have no username.
-	if isBotCommand(cmd) && cmd != "/id" {
-		a.sendCommandTag(m)
-	}
-}
-
-func isBotCommand(cmd string) bool {
-	switch cmd {
-	case "/start", "/play", "/skip", "/next", "/stop", "/end",
-		"/pause", "/resume", "/unpause", "/queue", "/clear", "/ping",
-		"/help", "/playlist", "/id", "/report", "/clone", "/unclone",
-		"/clones", "/resetclones", "/reload", "/maintenance", "/off", "/on",
-		"/banner", "/bannerlist", "/removebanner", "/nsfw",
-		"/ban", "/unban", "/kick", "/mute", "/unmute", "/tmute",
-		"/prime", "/unprime", "/checkprime", "/primelist",
-		"/broadcast", "/bstatus", "/bcancel", "/dbroadcast", "/say", "/dsay",
-		"/groups", "/users", "/live", "/owner", "/addowner", "/editowner",
-		"/removeowner", "/owners":
-		return true
-	default:
-		return false
-	}
-}
-
-func (a *App) sendCommandTag(m *telegram.Message) {
-	if m == nil || m.From == nil || m.From.IsBot {
-		return
-	}
-	name := strings.TrimSpace(strings.TrimSpace(m.From.FirstName + " " + m.From.LastName))
-	if name == "" {
-		name = "User"
-	}
-	tag := fmt.Sprintf("👤 <a href=\"tg://user?id=%d\">%s</a>", m.From.ID, htmlEscape(name))
-	if _, err := a.tg.SendMessage(m.Chat.ID, tag, nil); err != nil {
-		a.log.Debug("command user tag failed", "chat_id", m.Chat.ID, "user_id", m.From.ID, "err", err)
-	}
 }
 
 func (a *App) handleCallback(cq *telegram.CallbackQuery) {
@@ -709,7 +671,10 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 	}
 }
 
-func (a *App) cmdStart(m *telegram.Message) {
+func (a *App) cmdStart(m *telegram.Message, args string) {
+	if a.verifyJoinRequestFromStart(m, args) {
+		return
+	}
 	name := "Music Lover"
 	var userID int64
 	if m.From != nil {
@@ -1500,12 +1465,56 @@ func (a *App) resolveUserID(value string) (int64, error) {
 	return a.db.FindKnownUserByUsername(context.Background(), value)
 }
 
-func (a *App) cmdPrime(m *telegram.Message, args string) {
-	if a.db == nil {
-		a.tg.SendMessage(m.Chat.ID, "Database is unavailable.", nil)
-		return
+func (a *App) resolvePremiumTarget(value string) (int64, *store.KnownUser, error) {
+	id, err := a.resolveUserID(value)
+	if err != nil || id <= 0 {
+		return 0, nil, fmt.Errorf("user not found")
 	}
 
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	known, lookupErr := a.db.FindKnownUserByID(ctx, id)
+	cancel()
+	if lookupErr == nil && known != nil {
+		return id, known, nil
+	}
+
+	// If the user is not in the local registry, ask Telegram for available
+	// profile details. The ID remains valid even when Telegram hides them.
+	chat, chatErr := a.tg.GetChat(id)
+	if chatErr == nil && chat != nil {
+		return id, &store.KnownUser{
+			UserID: id, FirstName: chat.FirstName,
+			LastName: chat.LastName, Username: chat.Username,
+		}, nil
+	}
+	return id, nil, nil
+}
+
+func premiumTargetDetails(id int64, user *store.KnownUser) string {
+	name := fmt.Sprintf("User %d", id)
+	username := ""
+	if user != nil {
+		fullName := strings.TrimSpace(user.FirstName + " " + user.LastName)
+		if fullName != "" {
+			name = fullName
+		}
+		username = strings.TrimPrefix(user.Username, "@")
+	}
+	out := fmt.Sprintf("👤 <b>User:</b> <a href="tg://user?id=%d">%s</a>\n🆔 <b>User ID:</b> <code>%d</code>",
+		id, htmlEscape(name), id)
+	if username != "" {
+		out += "\n🔗 <b>Username:</b> @" + htmlEscape(username)
+	} else {
+		out += "\n🔗 <b>Username:</b> Not available"
+	}
+	return out
+}
+
+func (a *App) cmdPrime(m *telegram.Message, args string) {
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Premium database is unavailable.", nil)
+		return
+	}
 	if strings.TrimSpace(args) == "" {
 		const help = "<b>💎 Premium Commands</b>\n\n" +
 			"<code>/prime &lt;user_id or username&gt;</code> — Enable premium access\n" +
@@ -1515,70 +1524,65 @@ func (a *App) cmdPrime(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, help, nil)
 		return
 	}
-
-	id, err := a.resolveUserID(args)
+	id, user, err := a.resolvePremiumTarget(args)
 	if err != nil || id <= 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /prime <user_id or username>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ User not found. Use a saved user ID or @username.", nil)
 		return
 	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	if err := a.db.SavePremiumUser(ctx, id, m.From.ID); err != nil {
-		a.tg.SendMessage(m.Chat.ID, "Failed to add premium user: "+err.Error(), nil)
+	err = a.db.SavePremiumUser(ctx, id, m.From.ID)
+	cancel()
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Failed to activate premium: "+htmlEscape(err.Error()), nil)
 		return
 	}
-
 	if a.premium != nil {
 		a.premium.add(id)
 	}
-
-	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("💎✨ Premium access enabled for <code>%d</code>.", id), nil)
+	out := "💎✨ <b>PREMIUM ACTIVATED</b>\n\n" + premiumTargetDetails(id, user) +
+		"\n\n<blockquote>🌟 <b>Status:</b> 💎 Premium Member\n🚀 <b>Premium access:</b> Enabled</blockquote>"
+	_, _ = a.tg.SendMessage(m.Chat.ID, out, nil)
 }
 
 func (a *App) cmdUnprime(m *telegram.Message, args string) {
 	if a.db == nil {
-		a.tg.SendMessage(m.Chat.ID, "Database is unavailable.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Premium database is unavailable.", nil)
 		return
 	}
-
-	id, err := a.resolveUserID(args)
+	id, user, err := a.resolvePremiumTarget(args)
 	if err != nil || id <= 0 {
-		a.tg.SendMessage(m.Chat.ID, "Usage: /unprime <user_id or username>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /unprime <user_id or username>", nil)
 		return
 	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	if err := a.db.RemovePremiumUser(ctx, id); err != nil {
-		a.tg.SendMessage(m.Chat.ID, "Failed to remove premium: "+err.Error(), nil)
+	err = a.db.RemovePremiumUser(ctx, id)
+	cancel()
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Failed to remove premium: "+htmlEscape(err.Error()), nil)
 		return
 	}
-
 	if a.premium != nil {
 		a.premium.remove(id)
 	}
-
-	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🌙 Premium access removed from <code>%d</code>.", id), nil)
+	out := "🌙 <b>PREMIUM REMOVED</b>\n\n" + premiumTargetDetails(id, user) +
+		"\n\n<blockquote>✨ <b>Status:</b> Not Premium\n🔒 <b>Premium access:</b> Disabled</blockquote>"
+	_, _ = a.tg.SendMessage(m.Chat.ID, out, nil)
 }
 
 func (a *App) cmdCheckPrime(m *telegram.Message, args string) {
-	id, err := a.resolveUserID(args)
+	id, user, err := a.resolvePremiumTarget(args)
 	if err != nil || id <= 0 {
-		a.tg.SendMessage(m.Chat.ID, "Usage: /checkprime <user_id or username>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /checkprime <user_id or username>", nil)
 		return
 	}
-
 	isPremium := a.premium != nil && a.premium.isPremium(id)
-
-	status := "Not Premium 🌙"
+	status := "<blockquote>🌙 <b>Status:</b> Not Premium\n🔒 <b>Premium access:</b> Disabled</blockquote>"
+	heading := "💫 <b>PREMIUM STATUS</b>"
 	if isPremium {
-		status = "Premium 💎✨"
+		status = "<blockquote>💎 <b>Status:</b> Premium Member\n🚀 <b>Premium access:</b> Enabled</blockquote>"
+		heading = "💎✨ <b>PREMIUM STATUS</b>"
 	}
-
-	a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("💫 <b>Premium Status</b>\nUser: <code>%d</code>\nStatus: %s", id, status), nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, heading+"\n\n"+premiumTargetDetails(id, user)+"\n\n"+status, nil)
 }
 
 func (a *App) cmdUsers(m *telegram.Message, args string) {
