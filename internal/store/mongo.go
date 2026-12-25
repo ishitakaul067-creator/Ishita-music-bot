@@ -39,6 +39,7 @@ type Store struct {
 	joinBanners       *mongo.Collection
 	joinRequests      *mongo.Collection
 	chatSafety        *mongo.Collection
+	auditLogs         *mongo.Collection
 }
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -69,6 +70,7 @@ func Connect(uri string) (*Store, error) {
 		joinBanners:       db.Collection("join_request_banners"),
 		joinRequests:      db.Collection("join_requests"),
 		chatSafety:        db.Collection("chat_safety_settings"),
+		auditLogs:         db.Collection("audit_logs"),
 		sayMessages:       db.Collection("say_messages"),
 	}, nil
 }
@@ -761,4 +763,41 @@ func (s *Store) GetNSFWEnabled(ctx context.Context, chatID int64) (bool, error) 
 		return true, nil
 	}
 	return *doc.Enabled, nil
+}
+
+
+// --- Admin and moderation audit log ---
+
+type AuditEvent struct {
+	ActorID   int64  `bson:"actor_id"`
+	TargetID  int64  `bson:"target_id,omitempty"`
+	ChatID    int64  `bson:"chat_id,omitempty"`
+	Action    string `bson:"action"`
+	CreatedAt int64  `bson:"created_at"`
+}
+
+func (s *Store) LogAuditEvent(ctx context.Context, event AuditEvent) error {
+	if event.CreatedAt == 0 {
+		event.CreatedAt = time.Now().Unix()
+	}
+	_, err := s.auditLogs.InsertOne(ctx, event)
+	return err
+}
+
+func (s *Store) ListAuditEvents(ctx context.Context, limit int64) ([]AuditEvent, error) {
+	if limit < 1 || limit > 50 {
+		limit = 20
+	}
+	cur, err := s.auditLogs.Find(ctx, bson.M{}, options.Find().
+		SetSort(bson.D{{Key: "created_at", Value: -1}}).
+		SetLimit(limit))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	var events []AuditEvent
+	if err := cur.All(ctx, &events); err != nil {
+		return nil, err
+	}
+	return events, nil
 }
