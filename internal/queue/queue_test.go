@@ -32,7 +32,7 @@ func TestRemoveAtAndMoveToNext(t *testing.T) {
 	for _, title := range []string{"Current", "A", "B"} { m.Push(-300, Song{Title: title, URL: title}) }
 	if _, ok := m.RemoveAt(-300, 0); ok { t.Fatal("RemoveAt must not remove current song") }
 	if removed, ok := m.RemoveAt(-300, 2); !ok || removed.Title != "B" { t.Fatal("RemoveAt did not remove requested queued song") }
-	if moved, ok := m.MoveToNext(-300, 2); !ok || moved.Title != "A" { t.Fatal("MoveToNext did not move song A") }
+	if moved, ok := m.MoveToNext(-300, 1); !ok || moved.Title != "A" { t.Fatal("MoveToNext did not move song A") }
 	got := m.List(-300)
 	if len(got) != 2 || got[0].Title != "Current" || got[1].Title != "A" { t.Fatalf("unexpected queue order: %#v", got) }
 }
