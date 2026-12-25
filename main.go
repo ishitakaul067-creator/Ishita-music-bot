@@ -178,7 +178,6 @@ func main() {
 		log.Error("Telegram rejected BOT_TOKEN", "err", err)
 		os.Exit(1)
 	}
-	addToGroupURL = "https://t.me/" + me.Username + "?startgroup=true"
 	app.router.SetBotID(strconv.FormatInt(me.ID, 10))
 	app.botID = me.ID
 	app.botUsername = me.Username
@@ -457,8 +456,6 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdResetClones(m)
 	case "/restart":
 		a.cmdReset(m)
-	case "/join":
-		a.cmdJoin(m)
 	case "/start":
 		a.cmdStart(m, args)
 	case "/banner":
@@ -692,18 +689,6 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 }
 
 
- // cmdJoin explains the Bot API limitation and gives users the official add-to-group link.
- // Telegram bots cannot join private groups by importing an invite link; a group admin must add them.
- func (a *App) cmdJoin(m *telegram.Message) {
-     if addToGroupURL == "" {
-         _, _ = a.tg.SendMessage(m.Chat.ID, "I could not create the add-to-group link right now. Please open my profile and use \"Add to Group\".", nil)
-         return
-     }
-     _, _ = a.tg.SendMessage(m.Chat.ID,
-         "To add Ishita Music to your group, open this link:\n"+addToGroupURL+"\n\nA group admin must select the group and confirm. I cannot join a group just by importing its invite link.",
-         nil,
-     )
- }
 
 
 func (a *App) cmdStart(m *telegram.Message, args string) {
