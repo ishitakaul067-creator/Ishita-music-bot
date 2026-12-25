@@ -384,6 +384,9 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
+	if a.moderateAdultContent(m) {
+		return
+	}
 	text := strings.TrimSpace(m.Text)
 	if text == "" {
 		text = strings.TrimSpace(m.Caption)
@@ -466,6 +469,10 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdJoinBannerList(m)
 	case "/removebanner":
 		a.cmdRemoveJoinBanners(m)
+	case "/nsfw":
+		if !a.isClone {
+			a.cmdNSFW(m, args)
+		}
 	case "/play":
 		a.cmdPlay(m, args)
 	case "/skip", "/next":
