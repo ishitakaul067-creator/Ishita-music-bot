@@ -1481,7 +1481,7 @@ func isPublicCommand(cmd string) bool {
 		"/clear",
 		"/ping",
 		"/help",
-		"/playlist",
+		"/playlist", "/font",
 		"/id", "/info", "/report",
 		"/ban", "/unban",
 		"/kick",
