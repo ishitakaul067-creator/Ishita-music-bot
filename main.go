@@ -1649,7 +1649,7 @@ func (a *App) cmdUsers(m *telegram.Message, args string) {
 
 func (a *App) sendUsersPage(chatID int64, page int64) {
 	if a.db == nil {
-		a.tg.SendMessage(chatID, "Database is unavailable.", nil)
+		a.tg.SendMessage(chatID, "💾 <b>Database is unavailable.</b>", nil)
 		return
 	}
 
@@ -1658,7 +1658,7 @@ func (a *App) sendUsersPage(chatID int64, page int64) {
 
 	total, err := a.db.CountKnownUsers(ctx)
 	if err != nil {
-		a.tg.SendMessage(chatID, "Could not load users: "+err.Error(), nil)
+		a.tg.SendMessage(chatID, "⚠️ <b>Could not load users:</b> "+htmlEscape(err.Error()), nil)
 		return
 	}
 
@@ -1697,7 +1697,7 @@ func (a *App) sendUsersPage(chatID int64, page int64) {
 	}
 
 	if len(users) == 0 {
-		b.WriteString("No users found.")
+		b.WriteString("📭 No users found.")
 	}
 
 	var kb telegram.InlineKeyboard
