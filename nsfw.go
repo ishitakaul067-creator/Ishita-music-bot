@@ -13,7 +13,7 @@ import (
 
 var nsfwSettingsCache sync.Map
 
-var adultTextPattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(?:porn(?:ography)?|hentai|nudes?|xxx|nsfw|onlyfans)(?:$|[^a-z0-9])`)
+var adultTextPattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(?:porn(?:ography)?|hentai|nudes?|onlyfans|18\+|adult\s+(?:content|site|link))($|[^a-z0-9])`)
 
 var adultDomains = []string{
 	"pornhub.com",
@@ -56,6 +56,9 @@ func containsAdultLink(text string, entities []telegram.MessageEntity) bool {
 		candidate = strings.TrimPrefix(candidate, "https://")
 		candidate = strings.TrimPrefix(candidate, "http://")
 		candidate = strings.TrimPrefix(candidate, "www.")
+		if cut := strings.IndexAny(candidate, "/?#"); cut >= 0 {
+			candidate = candidate[:cut]
+		}
 		for _, domain := range adultDomains {
 			if candidate == domain || strings.HasPrefix(candidate, domain+"/") ||
 				strings.HasPrefix(candidate, domain+"?") || strings.HasPrefix(candidate, domain+"#") ||
