@@ -157,6 +157,7 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		"/addowner USER_ID - Add an owner\n" +
 		"/removeowner USER_ID - Remove an owner\n" +
 		"/owners - List additional owners\n" +
+		"/editowner USER_ID - Edit an owner\n" +
 		"/reload - Refresh bot commands, premium cache and webhook"
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
@@ -262,11 +263,12 @@ func (a *App) cmdOwners(m *telegram.Message) {
 
 		fmt.Fprintf(
 			&out,
-			"%d. %s\nID: <code>%d</code>\nUsername: %s\n\n",
+			"%d. %s\nID: <code>%d</code>\nUsername: %s\nPermissions: %s\n\n",
 			i+1,
 			name,
 			owner.UserID,
 			username,
+			ownerPermissionSummary(owner.Permissions),
 		)
 	}
 
@@ -444,19 +446,27 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		owner := store.AdditionalOwner{
-			UserID:      userID,
-			Permissions: ownerPermissionsFromMask(uint16(maskValue)),
-			AddedBy:     cq.From.ID,
-			AddedAt:     time.Now(),
+		permissions := ownerPermissionsFromMask(uint16(maskValue))
+		owner, lookupErr := a.db.GetAdditionalOwner(ctx, userID)
+		if lookupErr != nil {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not load owner record.")
+			return true
 		}
+		if owner == nil {
+			owner = &store.AdditionalOwner{
+				UserID:  userID,
+				AddedBy: cq.From.ID,
+				AddedAt: time.Now(),
+			}
+		}
+		owner.Permissions = permissions
 
-		if err := a.db.SaveAdditionalOwner(ctx, owner); err != nil {
+		if err := a.db.SaveAdditionalOwner(ctx, *owner); err != nil {
 			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not save owner.")
 			return true
 		}
 
-		_ = a.tg.AnswerCallbackQuery(cq.ID, "Additional owner saved.")
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Owner permissions saved.")
 
 		if cq.Message != nil {
 			_ = a.tg.EditMessageText(
