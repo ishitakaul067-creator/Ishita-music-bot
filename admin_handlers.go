@@ -331,6 +331,13 @@ func (a *App) cmdID(m *telegram.Message, args string) {
 	var out strings.Builder
 
 	out.WriteString("<b>User Information</b>\n\n")
+	if m.Chat.Type == "group" || m.Chat.Type == "supergroup" {
+		groupName := strings.TrimSpace(m.Chat.Title)
+		if groupName == "" {
+			groupName = "Group"
+		}
+		fmt.Fprintf(&out, "<b>Group</b>: %s\\n<b>Group ID</b>: <code>%d</code>\\n\\n", htmlEscape(groupName), m.Chat.ID)
+	}
 	if detailsAvailable {
 		fullName := strings.TrimSpace(firstName + " " + lastName)
 		if fullName == "" {
