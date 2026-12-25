@@ -78,6 +78,7 @@ var helpPlaylistText = "✨ <b>ᴘʟᴀʏʟɪsᴛ</b>\n" +
 var helpUtilText = "🔍 <b>ᴜᴛɪʟɪᴛʏ &amp; ᴇxᴛʀᴀs</b>\n" +
 	helpCmd("/ping", "Check the bot's response time and uptime.") +
 	helpCmd("/id", "Show your Telegram ID, or reply to someone with /id to see theirs.") +
+	helpCmd("/info", "Show detailed user info; reply to a user or use /info <ID or @username>.") +
 	helpCmd("/clear", "Clear the entire queue. <i>(Admins only)</i>") +
 	helpCmd("/clone &lt;bot token&gt;", "Run your own copy of this bot. Send it to me in private.") +
 	helpCmd("/start", "Show the home screen.")
