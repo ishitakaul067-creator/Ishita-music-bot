@@ -24,7 +24,7 @@ var ownerPermissionOptions = []struct {
 	{"live", "Live controls"},
 	{"maintenance", "Maintenance / Offline"},
 	{"stats", "Statistics"},
-	{"manage_owners", "Manage other owners"},
+	{"manage_owners", "Manage other admins"},
 }
 
 func ownerPermissionValue(p store.OwnerPermissions, key string) bool {
@@ -210,7 +210,7 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 	var permissions store.OwnerPermissions
 
 	text := fmt.Sprintf(
-		"<b>Configure admin</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other owners is OFF by default.",
+		"<b>Configure admin</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other admins is OFF by default.",
 		userID,
 	)
 
@@ -292,7 +292,7 @@ func (a *App) cmdEditOwner(m *telegram.Message) {
 	}
 	userID, err := strconv.ParseInt(args[1], 10, 64)
 	if err != nil || userID <= 0 || a.isMainOwner(userID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID. Main-owner permissions cannot be edited.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Invalid user ID. Main-admin permissions cannot be edited.", nil)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -412,7 +412,7 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 				cq.Message.Chat.ID,
 				cq.Message.MessageID,
 				fmt.Sprintf(
-					"<b>Configure admin</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other owners is OFF by default.",
+					"<b>Configure admin</b>\n\nUser ID: <code>%d</code>\n\nSelect the permissions to grant.\nManage other admins is OFF by default.",
 					userID,
 				),
 				ownerPermissionKeyboard(userID, permissions),
@@ -450,7 +450,7 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 		permissions := ownerPermissionsFromMask(uint16(maskValue))
 		owner, lookupErr := a.db.GetAdditionalOwner(ctx, userID)
 		if lookupErr != nil {
-			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not load owner record.")
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "Could not load admin record.")
 			return true
 		}
 		if owner == nil {
