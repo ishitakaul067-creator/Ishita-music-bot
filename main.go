@@ -1765,7 +1765,7 @@ func (a *App) buildPremiumPage(page int64) (string, telegram.InlineKeyboard, err
 
 		fmt.Fprintf(
 			&b,
-			"💎 <b>%d. <a href=\"tg://user?id=%d\">%s</a></b>\n👤 <b>Name:</b> %s\n🔗 <b>Username:</b> %s\n🆔 <b>ID:</b> <code>%d</code>\n\n",
+			"💎 <b>%d.</b> 👤 <b>Name:</b> <a href=\"tg://user?id=%d\">%s</a>\n🔗 <b>Username:</b> %s\n🆔 <b>ID:</b> <code>%d</code>\n\n",
 			i+1,
 			userID,
 			htmlEscape(name),
