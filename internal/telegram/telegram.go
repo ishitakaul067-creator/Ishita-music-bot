@@ -21,13 +21,13 @@ import (
 	"time"
 )
 
-// styleMessageHTML gives user-facing messages a consistent italic base.
-// Existing bold headings and labels remain bold inside this wrapper.
+// styleMessageHTML gives ordinary user-facing messages a consistent bold-italic base.
+// Existing nested emphasis and labels remain intact inside this wrapper.
 func styleMessageHTML(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return value
 	}
-	return "<i>" + value + "</i>"
+	return "<b><i>" + value + "</i></b>"
 }
 
 type Client struct {
@@ -304,11 +304,21 @@ func (c *Client) SendReplyMessage(chatID int64, replyTo int, text string) (*Sent
 	return &out, nil
 }
 
-func (c *Client) SendReplyMessage(chatID int64, replyTo int, text string) (*SentMessage, error) {
+// SendMessagePlain sends literal text without the bot-wide bold-italic styling.
+func (c *Client) SendMessagePlain(chatID int64, text string) (*SentMessage, error) {
+	params := map[string]any{"chat_id": chatID, "text": text}
+	var out SentMessage
+	if err := c.call("sendMessage", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SendReplyMessagePlain sends a literal, unstyled reply for Unicode font output.
+func (c *Client) SendReplyMessagePlain(chatID int64, replyTo int, text string) (*SentMessage, error) {
 	params := map[string]any{
 		"chat_id": chatID,
-		"text": styleMessageHTML(text),
-		"parse_mode": "HTML",
+		"text": text,
 		"reply_parameters": map[string]any{"message_id": replyTo, "allow_sending_without_reply": true},
 	}
 	var out SentMessage
