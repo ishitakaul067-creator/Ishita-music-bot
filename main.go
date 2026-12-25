@@ -431,7 +431,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 		case "/broadcast", "/pinbroadcast", "/pinall", "/unpinall", "/pinstatus", "/pinbcancel", "/bstatus", "/bcancel",
 			"/dbroadcast", "/say", "/dsay",
 			"/prime", "/unprime", "/checkprime",
-			"/live", "/clones", "/maintenance", "/resetclones", "/reload",
+			"/live", "/clones", "/maintenance", "/resetclones", "/reset",
 			"/off", "/on",
 			"/owner", "/addowner", "/editowner", "/removeowner", "/owners":
 			return
@@ -453,8 +453,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdClones(m)
 	case "/resetclones":
 		a.cmdResetClones(m)
-	case "/reload":
-		a.cmdReload(m)
+	case "/reset":
+		a.cmdReset(m)
 	case "/start":
 		a.cmdStart(m, args)
 	case "/banner":
