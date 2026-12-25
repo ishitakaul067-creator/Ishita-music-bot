@@ -1,0 +1,201 @@
+package main
+
+import (
+	"context"
+	cryptorand "crypto/rand"
+	"encoding/hex"
+	"fmt"
+	mathrand "math/rand"
+	"strings"
+	"time"
+
+	"github.com/ishitakaul07-exe/Ishita-music/internal/assets"
+	"github.com/ishitakaul07-exe/Ishita-music/internal/store"
+	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
+)
+
+const joinRequestSupportURL = "https://t.me/eeshuu"
+const joinRequestUpdatesURL = "https://t.me/+8QQ3OerAPQtlMTVl"
+
+func newJoinRequestToken() (string, error) {
+	b := make([]byte, 16)
+	if _, err := cryptorand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
+	if request == nil || request.From.ID == 0 || request.UserChatID == 0 {
+		return
+	}
+	if a.db == nil {
+		a.log.Warn("join request received but MongoDB is unavailable", "chat_id", request.Chat.ID)
+		return
+	}
+
+	token, err := newJoinRequestToken()
+	if err != nil {
+		a.log.Error("could not create join-request token", "err", err)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	err = a.db.SaveJoinRequest(ctx, store.JoinRequestRecord{
+		Token: token, ChatID: request.Chat.ID, UserID: request.From.ID,
+		UserChatID: request.UserChatID, CreatedAt: time.Now().Unix(),
+	})
+	cancel()
+	if err != nil {
+		a.log.Error("could not persist join request", "chat_id", request.Chat.ID, "user_id", request.From.ID, "err", err)
+		return
+	}
+
+	name := request.From.FirstName
+	if name == "" {
+		name = "there"
+	}
+	chatTitle := request.Chat.Title
+	if chatTitle == "" {
+		chatTitle = "the group"
+	}
+	caption := fmt.Sprintf(
+		"⚡ ENTRY REQUEST RECEIVED\n\nHEY %s 👋\n\nYOUR REQUEST TO JOIN %s HAS BEEN RECEIVED!\n\nMEANWHILE, STREAM LOSSLESS MUSIC WITH ISHITA MUSIC! 🎵",
+		htmlEscape(name), htmlEscape(chatTitle),
+	)
+	keyboard := telegram.InlineKeyboard{
+		{{Text: "✓ VERIFY", CallbackData: "jr_verify:" + token, Style: telegram.StyleSuccess}},
+		{
+			{Text: "SUPPORT", URL: joinRequestSupportURL},
+			{Text: "UPDATES", URL: joinRequestUpdatesURL},
+		},
+	}
+
+	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+	banners, listErr := a.db.ListJoinBanners(ctx)
+	cancel()
+	if listErr != nil {
+		a.log.Warn("could not load join-request banners", "err", listErr)
+	}
+	var sendErr error
+	if len(banners) > 0 {
+		_, sendErr = a.tg.SendPhoto(request.UserChatID, banners[mathrand.Intn(len(banners))], caption, keyboard)
+	} else {
+		_, sendErr = a.tg.SendCachedPhoto(request.UserChatID, "join-request-default", assets.DP, caption, keyboard)
+	}
+	if sendErr != nil {
+		a.log.Warn("could not send join-request welcome", "user_chat_id", request.UserChatID, "user_id", request.From.ID, "err", sendErr)
+	}
+}
+
+func (a *App) cbVerifyJoinRequest(cq *telegram.CallbackQuery) {
+	if cq == nil || cq.From == nil {
+		return
+	}
+	if cq.Message == nil || cq.Message.Chat.Type != "private" {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Open this button in your private chat with the bot.")
+		return
+	}
+	if a.db == nil {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Verification is temporarily unavailable.")
+		return
+	}
+	token := strings.TrimPrefix(cq.Data, "jr_verify:")
+	if len(token) != 32 {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Invalid verification button.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	record, err := a.db.GetJoinRequest(ctx, token)
+	cancel()
+	if err != nil || record == nil || record.UserID != cq.From.ID {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "This request is invalid or has already been handled.")
+		return
+	}
+
+	if err := a.tg.ApproveChatJoinRequest(record.ChatID, record.UserID); err != nil {
+		a.log.Warn("join-request approval failed", "chat_id", record.ChatID, "user_id", record.UserID, "err", err)
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "The request is no longer pending or I lack permission.")
+		return
+	}
+
+	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+	if err := a.db.DeleteJoinRequest(ctx, token); err != nil {
+		a.log.Warn("could not remove completed join-request token", "err", err)
+	}
+	cancel()
+	_ = a.tg.AnswerCallbackQuery(cq.ID, "Your join request has been approved!")
+	_ = a.tg.EditMessageCaption(cq.Message.Chat.ID, cq.Message.MessageID,
+		"✅ YOUR JOIN REQUEST HAS BEEN APPROVED. WELCOME!", nil)
+}
+
+func (a *App) cmdJoinBanner(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.isMainOwner(m.From.ID) {
+		if m != nil {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Main owner only.", nil)
+		}
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ MongoDB is not connected.", nil)
+		return
+	}
+	if m.ReplyToMessage == nil || len(m.ReplyToMessage.Photo) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Reply to a photo with /banner to add it to the global join-request banner collection.", nil)
+		return
+	}
+	photos := m.ReplyToMessage.Photo
+	fileID := photos[len(photos)-1].FileID
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	err := a.db.AddJoinBanner(ctx, fileID)
+	cancel()
+	if err != nil {
+		a.log.Warn("could not save join-request banner", "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't save that banner.", nil)
+		return
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, "✅ Banner added. Existing banners were kept.", nil)
+}
+
+func (a *App) cmdJoinBannerList(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.isMainOwner(m.From.ID) {
+		if m != nil {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Main owner only.", nil)
+		}
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ MongoDB is not connected.", nil)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	banners, err := a.db.ListJoinBanners(ctx)
+	cancel()
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't load the banner list.", nil)
+		return
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🖼 Saved join-request banners: <b>%d</b>", len(banners)), nil)
+}
+
+func (a *App) cmdRemoveJoinBanners(m *telegram.Message) {
+	if m == nil || m.From == nil || !a.isMainOwner(m.From.ID) {
+		if m != nil {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Main owner only.", nil)
+		}
+		return
+	}
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ MongoDB is not connected.", nil)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	count, err := a.db.ClearJoinBanners(ctx)
+	cancel()
+	if err != nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ Couldn't clear the banners.", nil)
+		return
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🗑 Removed %d saved banner(s). Pending join requests were not changed.", count), nil)
+}
