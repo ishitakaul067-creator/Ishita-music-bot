@@ -290,6 +290,34 @@ func (c *Client) SendMessage(chatID int64, text string, kb InlineKeyboard) (*Sen
 	return &out, nil
 }
 
+func (c *Client) SendReplyMessage(chatID int64, replyTo int, text string) (*SentMessage, error) {
+	params := map[string]any{
+		"chat_id": chatID,
+		"text": styleMessageHTML(text),
+		"parse_mode": "HTML",
+		"reply_parameters": map[string]any{"message_id": replyTo, "allow_sending_without_reply": true},
+	}
+	var out SentMessage
+	if err := c.call("sendMessage", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) SendReplyMessage(chatID int64, replyTo int, text string) (*SentMessage, error) {
+	params := map[string]any{
+		"chat_id": chatID,
+		"text": styleMessageHTML(text),
+		"parse_mode": "HTML",
+		"reply_parameters": map[string]any{"message_id": replyTo, "allow_sending_without_reply": true},
+	}
+	var out SentMessage
+	if err := c.call("sendMessage", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) SendMessageEntities(chatID int64, text string, entities []MessageEntity) (*SentMessage, error) {
 	params := map[string]any{
 		"chat_id": chatID,
