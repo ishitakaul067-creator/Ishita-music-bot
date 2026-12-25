@@ -10,6 +10,59 @@ import (
 	"github.com/ishitakaul07-exe/Ishita-music/internal/admin"
 	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
 )
+ 
+// recordAudit stores security-relevant actions without delaying command replies.
+func (a *App) recordAudit(actorID, targetID, chatID int64, action string) {
+	if a.db == nil { return }
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := a.db.LogAuditEvent(ctx, store.AuditEvent{
+			ActorID: actorID, TargetID: targetID, ChatID: chatID, Action: action,
+		}); err != nil {
+			a.log.Warn("could not save audit event", "action", action, "err", err)
+		}
+	}()
+}
+
+func (a *App) cmdAudit(m *telegram.Message, args string) {
+	if m == nil || !a.requireOwnerPermission(m, "stats") { return }
+	if a.db == nil {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 <b>Audit log is unavailable without the database.</b>", nil)
+		return
+	}
+	limit := int64(20)
+	if raw := strings.TrimSpace(args); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 1 || n > 50 {
+			_, _ = a.tg.SendMessage(m.Chat.ID, "📝 Usage: <code>/audit [1-50]</code>", nil)
+			return
+		}
+		limit = n
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	events, err := a.db.ListAuditEvents(ctx, limit)
+	if err != nil {
+		a.log.Warn("audit log read failed", "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Couldn't load the audit log.</b>", nil)
+		return
+	}
+	if len(events) == 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "📭 <b>No audit events recorded yet.</b>", nil)
+		return
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "<b><i>🛡️ SECURITY AUDIT · %d</i></b>\n\n", len(events))
+	for i, event := range events {
+		fmt.Fprintf(&out, "<b>%d. %s</b>\n", i+1, htmlEscape(event.Action))
+		fmt.Fprintf(&out, "👤 Actor: <code>%d</code>\n", event.ActorID)
+		if event.TargetID != 0 { fmt.Fprintf(&out, "🎯 Target: <code>%d</code>\n", event.TargetID) }
+		if event.ChatID != 0 { fmt.Fprintf(&out, "💬 Chat: <code>%d</code>\n", event.ChatID) }
+		fmt.Fprintf(&out, "🕒 %s UTC\n\n", time.Unix(event.CreatedAt, 0).UTC().Format("02 Jan 2006 15:04"))
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, out.String(), nil)
+}
 
 // requireGroupAdmin checks the sender is an admin of m.Chat (group/supergroup
 // only, matching main-music-rx's is_user_admin — private chats always
