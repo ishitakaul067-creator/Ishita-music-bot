@@ -1748,7 +1748,31 @@ func (a *App) buildPremiumPage(page int64) (string, telegram.InlineKeyboard, err
 	var b strings.Builder
 	fmt.Fprintf(&b, "💎 <b>Premium Club</b>\n✨ Members: <b>%d</b>\n📄 Page: <b>%d/%d</b>\n\n", total, page+1, pages)
 	for i := start; i < end; i++ {
-		fmt.Fprintf(&b, "💠 %d. <code>%d</code>\n", i+1, users[i])
+		userID := users[i]
+		known, lookupErr := a.db.FindKnownUserByID(ctx, userID)
+
+		name := "Unknown"
+		username := "Not available"
+		if lookupErr == nil && known != nil {
+			fullName := strings.TrimSpace(known.FirstName + " " + known.LastName)
+			if fullName != "" {
+				name = fullName
+			}
+			if known.Username != "" {
+				username = "@" + strings.TrimPrefix(known.Username, "@")
+			}
+		}
+
+		fmt.Fprintf(
+			&b,
+			"💎 <b>%d. <a href=\"tg://user?id=%d\">%s</a></b>\n👤 <b>Name:</b> %s\n🔗 <b>Username:</b> %s\n🆔 <b>ID:</b> <code>%d</code>\n\n",
+			i+1,
+			userID,
+			htmlEscape(name),
+			htmlEscape(name),
+			htmlEscape(username),
+			userID,
+		)
 	}
 	if total == 0 {
 		b.WriteString("🌙 No premium members yet.")
