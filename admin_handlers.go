@@ -331,6 +331,15 @@ func (a *App) cmdID(m *telegram.Message, args string) {
 	var out strings.Builder
 
 	out.WriteString("<b>User Information</b>\n\n")
+	if detailsAvailable {
+		fullName := strings.TrimSpace(firstName + " " + lastName)
+		if fullName == "" {
+			fullName = "User"
+		}
+		fmt.Fprintf(&out, "👤 <a href=\"tg://user?id=%d\">%s</a>\n", id, htmlEscape(fullName))
+	} else {
+		fmt.Fprintf(&out, "👤 <a href=\"tg://user?id=%d\">User %d</a>\n", id, id)
+	}
 	fmt.Fprintf(&out, "User ID: <code>%d</code>\n", id)
 
 	if detailsAvailable {
