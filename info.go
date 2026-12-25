@@ -82,15 +82,22 @@ func (a *App) cmdInfo(m *telegram.Message, args string) {
 				status = "unknown"
 			}
 		} else {
-			status = "unknown (make bot admin to verify)"
+			errText := strings.ToLower(err.Error())
+			if strings.Contains(errText, "user not found") ||
+				strings.Contains(errText, "participant_id_invalid") ||
+				strings.Contains(errText, "user_id_invalid") {
+				status = "not in chat"
+			} else {
+				status = "unknown (Telegram could not verify)"
+			}
 		}
 	} else if m.Chat.Type == "private" && m.Chat.ID == target.ID {
 		status = "private chat"
 	}
 
 	out := fmt.Sprintf(
-		"<b>User info</b>\n<b>ID</b>: <code>%d</code>\n<b>First Name</b>: %s\n<b>Last Name</b>: %s\n<b>Username</b>: %s\n<b>User link</b>: <a href=\"tg://user?id=%d\">Open profile</a>\n<b>Status</b>: <code>%s</code>",
-		target.ID, htmlEscape(firstName), htmlEscape(lastName), htmlEscape(username), target.ID, htmlEscape(status),
+		"<b>User info</b>\n<b>ID</b>: <a href="tg://user?id=%d"><code>%d</code></a>\n<b>First Name</b>: %s\n<b>Last Name</b>: %s\n<b>Username</b>: %s\n<b>User link</b>: <a href=\"tg://user?id=%d\">Open profile</a>\n<b>Status</b>: <code>%s</code>",
+		target.ID, target.ID, htmlEscape(firstName), htmlEscape(lastName), htmlEscape(username), target.ID, htmlEscape(status),
 	)
 	_, _ = a.tg.SendMessage(m.Chat.ID, out, nil)
 }
