@@ -674,9 +674,7 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 		_ = a.tg.AnswerCallbackQuery(cq.ID, "Opening lyrics search…")
 		_, _ = a.tg.SendMessage(chatID, "🎤 Lyrics search for <b>"+htmlEscape(song.Title)+"</b>:\n"+lyricsURL, nil)
 	case cq.Data == "autoplay_toggle":
-		if !a.requireControlAdminCallback(cq) {
-			return
-		}
+		// Autoplay is a shared chat preference, so any group member may toggle it.
 		enabled := a.toggleAutoplay(chatID)
 		song, ok := a.queue.Current(chatID)
 		if ok {
