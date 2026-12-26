@@ -52,6 +52,17 @@ func transformFont(input string, font fontAlphabet) string {
 		case font.name == "Underline" && r != ' ':
 			b.WriteRune(r)
 			b.WriteRune('\u0332')
+		case font.name == "Strikethrough" && r != ' ':
+			b.WriteRune(r)
+			b.WriteRune('\u0336')
+		case font.name == "Overline" && r != ' ':
+			b.WriteRune(r)
+			b.WriteRune('\u0305')
+		case font.name == "Wide Spaced" && r != ' ':
+			if b.Len() > 0 {
+				b.WriteRune(' ')
+			}
+			b.WriteRune(r)
 		case font.name == "Fullwidth" && r >= 33 && r <= 126:
 			b.WriteRune(r + 0xFEE0)
 		case font.name == "Fullwidth" && r == ' ':
@@ -60,11 +71,7 @@ func transformFont(input string, font fontAlphabet) string {
 			b.WriteRune(r)
 		}
 	}
-	result := b.String()
-	if font.name == "Wide Spaced" {
-		result = strings.TrimSpace(result)
-	}
-	return result
+	return b.String()
 }
 
 func (a *App) cmdFont(m *telegram.Message, args string) {
