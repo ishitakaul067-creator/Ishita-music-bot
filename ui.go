@@ -409,7 +409,7 @@ func playerKeyboardFor(title string, elapsed, total float64, autoplay bool) tele
 		},
 		{{Text: progressBarStyled(elapsed, total), CallbackData: "progress"}},
 		{
-			{Text: "🎤 Lyrics", URL: lyricsURL},
+			{Text: "🎤 Lyrics", CallbackData: "lyrics"},
 			{Text: autoplayLabel, CallbackData: "autoplay_toggle", Style: autoplayStyle},
 		},
 		{{Text: "✨ ᴀᴅᴅ тσ ρℓαυℓιѕт ✨", CallbackData: "add_to_playlist", Style: telegram.StyleSuccess}},
