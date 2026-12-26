@@ -21,6 +21,7 @@ var botCommands = []telegram.BotCommand{
 	{Command: "stop", Description: "Stop playback and clear the queue"},
 	{Command: "queue", Description: "Show what's playing and what's next"},
 	{Command: "playlist", Description: "Your saved songs"},
+	{Command: "jautoplay", Description: "Japanese anime, movie and popular songs autoplay"},
 	{Command: "ping", Description: "Check the bot is alive and how fast"},
 	{Command: "font", Description: "Style replied text — /font 1 to /font 20"},
 	{Command: "fonts", Description: "See all 20 font styles with examples"},
