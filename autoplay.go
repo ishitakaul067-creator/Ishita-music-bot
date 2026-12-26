@@ -18,11 +18,37 @@ func (a *App) autoplayEnabled(chatID int64) bool {
 func (a *App) toggleAutoplay(chatID int64) bool {
 	a.autoplayMu.Lock()
 	defer a.autoplayMu.Unlock()
-	if a.autoplay == nil {
-		a.autoplay = make(map[int64]bool)
-	}
+	if a.autoplay == nil { a.autoplay = make(map[int64]bool) }
+	if a.autoplayJapanese == nil { a.autoplayJapanese = make(map[int64]bool) }
 	a.autoplay[chatID] = !a.autoplay[chatID]
+	if a.autoplay[chatID] { a.autoplayJapanese[chatID] = false }
 	return a.autoplay[chatID]
+}
+
+func (a *App) setAutoplayMode(chatID int64, enabled, japanese bool) {
+	a.autoplayMu.Lock()
+	defer a.autoplayMu.Unlock()
+	if a.autoplay == nil { a.autoplay = make(map[int64]bool) }
+	if a.autoplayJapanese == nil { a.autoplayJapanese = make(map[int64]bool) }
+	a.autoplay[chatID] = enabled
+	a.autoplayJapanese[chatID] = enabled && japanese
+}
+
+func (a *App) japaneseAutoplayEnabled(chatID int64) bool {
+	a.autoplayMu.RLock()
+	defer a.autoplayMu.RUnlock()
+	return a.autoplay[chatID] && a.autoplayJapanese[chatID]
+}
+
+func (a *App) cmdJAutoplay(m *telegram.Message) {
+	chatID := m.Chat.ID
+	enabled := !a.japaneseAutoplayEnabled(chatID)
+	a.setAutoplayMode(chatID, enabled, true)
+	if enabled {
+		_, _ = a.tg.SendMessage(chatID, "🇯🇵 <b>Japanese autoplay ON</b>\nPopular J-pop, anime openings/endings and Japanese movie songs will play after your queue. Use /jautoplay again to turn it off.", nil)
+		return
+	}
+	_, _ = a.tg.SendMessage(chatID, "🎵 <b>Japanese autoplay OFF</b>\nUse the player button for regular related-song autoplay.", nil)
 }
 
 func normalizeAutoplayTitle(value string) string {
@@ -98,13 +124,15 @@ func (a *App) nextJapanChartSong(chatID int64, finished queue.Song) (queue.Song,
 	return queue.Song{}, fmt.Errorf("no unused Japan chart tracks remain")
 }
 
-// fallbackAutoplaySong keeps autoplay alive if the chart playlist is temporarily unavailable.
+// fallbackAutoplaySong recommends tracks related to what the group just heard.
+// Normal autoplay deliberately avoids Japanese chart queries; Japan content is
+// reserved for the explicit /jautoplay mode.
 func (a *App) fallbackAutoplaySong(chatID int64, finished queue.Song) (queue.Song, error) {
 	queries := make([]string, 0, 3)
 	if artist := autoplayArtistHint(finished.Title); artist != "" {
 		queries = append(queries, artist+" popular songs")
 	}
-	queries = append(queries, finished.Title+" similar songs", "Japan trending songs J-pop")
+	queries = append(queries, finished.Title+" similar songs", finished.Title+" related tracks mix")
 	used := map[string]bool{finished.URL: true}
 	a.autoplayMu.RLock()
 	recentURLs := append([]string(nil), a.autoplayRecent[chatID]...)
@@ -132,6 +160,28 @@ func (a *App) fallbackAutoplaySong(chatID int64, finished queue.Song) (queue.Son
 		return queue.Song{}, lastErr
 	}
 	return queue.Song{}, fmt.Errorf("no new autoplay recommendation found")
+}
+
+func (a *App) nextAutoplaySong(chatID int64, finished queue.Song) (queue.Song, error) {
+	if a.japaneseAutoplayEnabled(chatID) {
+		return a.nextJapanChartSong(chatID, finished)
+	}
+	return a.fallbackAutoplaySong(chatID, finished)
+}
+
+func (a *App) startAutoplayRecommendation(chatID int64, finished queue.Song, processing *telegram.SentMessage, actor string) {
+	song, err := a.nextAutoplaySong(chatID, finished)
+	if err != nil {
+		a.log.Warn("autoplay recommendation failed", "chat_id", chatID, "err", err)
+		if processing != nil { _ = a.tg.DeleteMessage(chatID, processing.MessageID) }
+		return
+	}
+	if position := a.queue.Push(chatID, song); position == 1 {
+		a.rememberAutoplaySong(chatID, song)
+		a.startPlayback(chatID, processing, song)
+		return
+	}
+	if processing != nil { _ = a.tg.DeleteMessage(chatID, processing.MessageID) }
 }
 
 func (a *App) rememberAutoplaySong(chatID int64, song queue.Song) {
