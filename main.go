@@ -91,6 +91,8 @@ type App struct {
 	offline         atomic.Bool
 	maintenanceMu   sync.Mutex
 	maintenanceLast map[int64]time.Time
+	welcomeMu sync.Mutex
+	welcomeDrafts map[int64]*welcomeDraft
 }
 
 // rememberPendingPlay parks song as chatID's resume target.
@@ -352,6 +354,7 @@ func (a *App) processUpdate(u telegram.Update) {
 			}()
 		}
 
+		if len(u.Message.NewChatMembers) > 0 && !a.isClone { a.handleWelcomeNewMembers(u.Message) }
 		a.handleMessage(u.Message)
 
 	case u.ChatJoinRequest != nil:
@@ -387,6 +390,7 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
+	if a.handleWelcomeInput(m) { return }
 	if a.moderateAdultContent(m) {
 		return
 	}
@@ -474,6 +478,10 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdJoinBannerList(m)
 	case "/removebanner":
 		a.cmdRemoveJoinBanners(m)
+	case "/setwelcome":
+		a.cmdSetWelcome(m)
+	case "/removewelcome":
+		a.cmdRemoveWelcome(m)
 	case "/nsfw":
 		if !a.isClone {
 			a.cmdNSFW(m, args)
@@ -614,6 +622,7 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 	if cq.Message == nil {
 		return
 	}
+	if strings.HasPrefix(cq.Data, "welcome:") { a.handleWelcomeCallback(cq); return }
 	chatID := cq.Message.Chat.ID
 
 	switch {
