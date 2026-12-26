@@ -8,7 +8,6 @@ package main
 import (
 	"fmt"
 	"math/rand"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -393,7 +392,6 @@ func playerKeyboardAt(elapsed, total float64) telegram.InlineKeyboard {
 // playerKeyboardFor adds premium-style discovery and autoplay controls while
 // keeping all existing playback callbacks intact.
 func playerKeyboardFor(title string, elapsed, total float64, autoplay bool) telegram.InlineKeyboard {
-	lyricsURL := "https://genius.com/search?q=" + url.QueryEscape(title)
 	autoplayLabel := "🔁 Autoplay: OFF"
 	autoplayStyle := telegram.StylePrimary
 	if autoplay {
