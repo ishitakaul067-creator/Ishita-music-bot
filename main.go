@@ -1323,17 +1323,14 @@ func htmlEscape(s string) string {
 // configured inbox. The original message is copied separately so every
 // Telegram message type (text, sticker, photo, video, voice, document, etc.)
 // is preserved in the inbox.
+// notifyOwner forwards private messages to the configured owner inbox.
+// Group mentions and replies are already visible in their source group; they
+// must not be copied into owner DMs or routed away from the group.
 func (a *App) notifyOwner(m *telegram.Message) {
-	if m == nil || m.From == nil || len(a.ownerIDs) == 0 {
+	if m == nil || m.From == nil || m.Chat.Type != "private" || len(a.ownerIDs) == 0 {
 		return
 	}
 	if m.From.IsBot || a.isMainOwner(m.From.ID) {
-		return
-	}
-
-	isPrivate := m.Chat.Type == "private"
-	isGroup := m.Chat.Type == "group" || m.Chat.Type == "supergroup"
-	if !isPrivate && !isGroup {
 		return
 	}
 
@@ -1345,83 +1342,21 @@ func (a *App) notifyOwner(m *telegram.Message) {
 		content = "(Media or non-text message — original attached below)"
 	}
 
-	trigger := ""
-	if isPrivate {
-		trigger = "📩 <b>New Private Message!</b>"
-	} else {
-		mentioned := false
-		username := strings.ToLower(strings.TrimPrefix(a.botUsername, "@"))
-		for _, e := range m.Entities {
-			if e.Type == "text_mention" && e.User != nil && e.User.ID == a.botID {
-				mentioned = true
-			}
-		}
-		for _, e := range m.CaptionEntities {
-			if e.Type == "text_mention" && e.User != nil && e.User.ID == a.botID {
-				mentioned = true
-			}
-		}
-		if username != "" {
-			mentioned = mentioned ||
-				strings.Contains(strings.ToLower(m.Text), "@"+username) ||
-				strings.Contains(strings.ToLower(m.Caption), "@"+username)
-		}
-
-		replied := m.ReplyToMessage != nil &&
-			m.ReplyToMessage.From != nil &&
-			m.ReplyToMessage.From.ID == a.botID
-		if mentioned {
-			trigger = "📣 <b>Bot Mentioned!</b>"
-		} else if replied {
-			trigger = "↩️ <b>Someone Replied to the Bot!</b>"
-		} else {
-			return
-		}
-	}
-
-	name := strings.TrimSpace(strings.TrimSpace(m.From.FirstName + " " + m.From.LastName))
+	name := strings.TrimSpace(m.From.FirstName + " " + m.From.LastName)
 	if name == "" {
 		name = "Unknown"
 	}
 	var b strings.Builder
-	b.WriteString(trigger)
-	b.WriteString("\n\n👤 <b>Name:</b> <a href=\"tg://user?id=")
-	fmt.Fprintf(&b, "%d\">%s</a>", m.From.ID, htmlEscape(name))
+	b.WriteString("📩 <b>New Private Message!</b>")
+	fmt.Fprintf(&b, "\n\n👤 <b>Name:</b> <a href=\"tg://user?id=%d\">%s</a>", m.From.ID, htmlEscape(name))
 	if m.From.Username != "" {
 		fmt.Fprintf(&b, "\n🔗 <b>Username:</b> @%s", htmlEscape(m.From.Username))
 	}
 	fmt.Fprintf(&b, "\n🆔 <b>User ID:</b> <code>%d</code>", m.From.ID)
-
-	if isGroup {
-		groupName := m.Chat.Title
-		if groupName == "" {
-			groupName = "Unknown group"
-		}
-		b.WriteString("\n\n📍 <b>Group:</b> ")
-		b.WriteString(htmlEscape(groupName))
-		if m.Chat.Username != "" {
-			fmt.Fprintf(&b, "\n🔗 <b>Group link:</b> https://t.me/%s", htmlEscape(m.Chat.Username))
-		}
-	}
-
-	if m.ReplyToMessage != nil {
-		replyText := strings.TrimSpace(m.ReplyToMessage.Text)
-		if replyText == "" {
-			replyText = strings.TrimSpace(m.ReplyToMessage.Caption)
-		}
-		if replyText != "" {
-			b.WriteString("\n\n↪️ <b>Replying to:</b>\n<blockquote>")
-			b.WriteString(htmlEscape(replyText))
-			b.WriteString("</blockquote>")
-		}
-	}
-
 	b.WriteString("\n\n💬 <b>Message:</b>\n<blockquote>")
 	b.WriteString(htmlEscape(content))
 	b.WriteString("</blockquote>")
 
-	// Route all qualifying private and group notifications to the configured
-	// inbox group. If it is not configured, retain the previous owner-DM path.
 	destinations := a.ownerIDs
 	if raw := strings.TrimSpace(os.Getenv("OWNER_INBOX_CHAT_ID")); raw != "" {
 		chatID, err := strconv.ParseInt(raw, 10, 64)
@@ -1431,19 +1366,14 @@ func (a *App) notifyOwner(m *telegram.Message) {
 			destinations = map[int64]bool{chatID: true}
 		}
 	}
-
 	for destinationID := range destinations {
 		if _, err := a.tg.SendMessage(destinationID, b.String(), nil); err != nil {
-			a.log.Warn("owner notification failed", "destination_id", destinationID, "err", err)
+			a.log.Warn("private-message notification failed", "destination_id", destinationID, "err", err)
 			continue
 		}
 		if m.MessageID != 0 {
 			if _, err := a.tg.CopyMessageWithResult(destinationID, m.Chat.ID, m.MessageID); err != nil {
-				a.log.Warn("owner message copy failed",
-					"destination_id", destinationID,
-					"source_chat_id", m.Chat.ID,
-					"message_id", m.MessageID,
-					"err", err)
+				a.log.Warn("private-message copy failed", "destination_id", destinationID, "message_id", m.MessageID, "err", err)
 			}
 		}
 	}
