@@ -10,6 +10,7 @@ type GroupWelcome struct {
  ChatID int64 `bson:"_id"`
  Text string `bson:"text"`
  PhotoFileID string `bson:"photo_file_id,omitempty"`
+ VideoFileID string `bson:"video_file_id,omitempty"`
  Buttons telegram.InlineKeyboard `bson:"buttons,omitempty"`
 }
 func (s *Store) SaveGroupWelcome(ctx context.Context,w GroupWelcome) error {
