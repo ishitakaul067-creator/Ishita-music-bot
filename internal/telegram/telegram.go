@@ -403,7 +403,23 @@ func (c *Client) SendPhotoFile(chatID int64, fileID, caption string, entities []
 }
 
 // SendVideoFile sends a video using Telegram file_id.
-func (c *Client) SendVideoFile(chatID int64, fileID, caption string, kb InlineKeyboard) (*SentMessage, error) {
+func (c *Client) SendVideoFile(chatID int64, fileID, caption string, entities []MessageEntity) (*SentMessage, error) {
+	params := map[string]any{"chat_id": chatID, "video": fileID}
+	if caption != "" {
+		params["caption"] = caption
+	}
+	if len(entities) > 0 {
+		params["caption_entities"] = entities
+	}
+	var out SentMessage
+	if err := c.call("sendVideo", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SendVideoFileWithKeyboard sends welcome media with HTML caption and inline buttons.
+func (c *Client) SendVideoFileWithKeyboard(chatID int64, fileID, caption string, kb InlineKeyboard) (*SentMessage, error) {
 	params := map[string]any{"chat_id": chatID, "video": fileID}
 	if caption != "" {
 		params["caption"] = styleMessageHTML(caption)
