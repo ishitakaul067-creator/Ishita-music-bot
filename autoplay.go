@@ -41,6 +41,17 @@ func (a *App) japaneseAutoplayEnabled(chatID int64) bool {
 	return a.autoplay[chatID] && a.autoplayJapanese[chatID]
 }
 
+func (a *App) cmdAutoplay(m *telegram.Message) {
+	chatID := m.Chat.ID
+	enabled := !a.autoplayEnabled(chatID)
+	a.setAutoplayMode(chatID, enabled, false)
+	if enabled {
+		_, _ = a.tg.SendMessage(chatID, "🔁 <b>Autoplay ON</b>\\nI’ll automatically find related songs when the current queue ends. Use /autoplay again to turn it off.", nil)
+		return
+	}
+	_, _ = a.tg.SendMessage(chatID, "🔁 <b>Autoplay OFF</b>", nil)
+}
+
 func (a *App) cmdJAutoplay(m *telegram.Message) {
 	chatID := m.Chat.ID
 	enabled := !a.japaneseAutoplayEnabled(chatID)
