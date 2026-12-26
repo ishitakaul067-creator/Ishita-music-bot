@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math/rand"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/core/genwait"
@@ -139,6 +140,17 @@ func startupDelay(base time.Duration) time.Duration {
 	return base + time.Duration(rand.Int63n(int64(30*time.Second)))
 }
 
+func isPermanentAssistantSessionError(err error) bool {
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "auth_key_duplicated") ||
+		strings.Contains(lower, "auth_key_unregistered") ||
+		strings.Contains(lower, "session_revoked") ||
+		strings.Contains(lower, "session_expired")
+}
+
 func connectAssistantWithRetry(cfg config.Config, dyn *localvc.Dynamic, sweeper *idle.GroupSweeper) {
 	backoff := 3 * time.Second
 	const maxBackoff = 30 * time.Second
@@ -168,6 +180,12 @@ func connectAssistantWithRetry(cfg config.Config, dyn *localvc.Dynamic, sweeper 
 				return
 			}
 			err = identErr
+		}
+		if isPermanentAssistantSessionError(err) {
+			reason := "assistant session is invalid; replace ASSISTANT_SESSION with a fresh session and use it on one running server only"
+			dyn.MarkNotReady(reason)
+			slog.Error("assistant session is invalid; stopping reconnect attempts until a fresh session is configured", "err", err)
+			return
 		}
 		slog.Warn("assistant connect failed, retrying", "err", err, "retry_in", backoff)
 		// Publish the failure, don't just log it. A server stuck here is

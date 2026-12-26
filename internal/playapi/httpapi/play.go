@@ -73,8 +73,13 @@ func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
 	// songs nobody could hear. Fail loudly instead, so the bot surfaces a
 	// real error and the caller can route elsewhere.
 	if rc, ok := s.Voice.(interface{ Ready() bool }); ok && !rc.Ready() {
-		writeError(w, http.StatusServiceUnavailable,
-			"assistant not connected on this server — its session is missing, expired, or still reconnecting")
+		reason := "assistant not connected on this server — its session is missing, expired, or still reconnecting"
+		if rr, ok := s.Voice.(interface{ NotReadyReason() string }); ok {
+			if current := rr.NotReadyReason(); current != "" {
+				reason = current
+			}
+		}
+		writeError(w, http.StatusServiceUnavailable, reason)
 		return
 	}
 

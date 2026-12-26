@@ -75,6 +75,10 @@ func knownFailure(raw string) (string, bool) {
 		strings.Contains(lower, "timeout"):
 		return "That took way too long to load, so I bailed. Give it another shot?", true
 
+		case strings.Contains(lower, "auth_key_duplicated"),
+		strings.Contains(lower, "assistant session is invalid"):
+		return "My voice-chat login was invalidated by overlapping server connections. The owner needs to reconnect the assistant account before music can resume.", true
+
 	case strings.Contains(lower, "assistant not connected"),
 		strings.Contains(lower, "no assistant available"):
 		return "My streaming servers are having a moment. Give it a few seconds and try again.", true

@@ -70,6 +70,7 @@ func (a *App) cmdReset(m *telegram.Message) {
 
 		var latest railwayLatestDeployment
 		if err := railwayGraphQL(ctx, token, query, &latest); err != nil {
+			a.log.Warn("restart status check failed", "err", err)
 			a.sendResetResult(chatID, "❌ Could not check the current service status. Please try again later.")
 			return
 		}
@@ -87,6 +88,12 @@ func (a *App) cmdReset(m *telegram.Message) {
 			return
 		}
 
+		// Send a visible notice before the platform stops this process. The
+		// final confirmation below is best-effort because the VM may shut
+		// down immediately after Railway accepts the restart.
+		a.sendResetResult(chatID,
+			"♻️ <b>Restarting now.</b>\\n\\nThe service restart request is being sent…")
+
 		mutation := fmt.Sprintf(`mutation {
   deploymentRestart(id: %q)
 }`, deployment.ID)
@@ -94,13 +101,16 @@ func (a *App) cmdReset(m *telegram.Message) {
 			DeploymentRestart bool `json:"deploymentRestart"`
 		}
 		if err := railwayGraphQL(ctx, token, mutation, &result); err != nil {
+			a.log.Warn("restart request failed", "err", err)
 			a.sendResetResult(chatID, "❌ The restart could not be completed. Please try again later.")
 			return
 		}
 		if !result.DeploymentRestart {
+			a.log.Warn("restart request was not accepted by the platform")
 			a.sendResetResult(chatID, "❌ The restart request was not accepted. Please try again later.")
 			return
 		}
+		a.log.Info("service restart accepted by the platform", "deployment_id", deployment.ID)
 		a.sendResetResult(chatID,
 			"✅ <b>System restart started.</b>\n\nIshita Music is restarting now. Please wait a moment.")
 	}(m.Chat.ID)
