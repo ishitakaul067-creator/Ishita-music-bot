@@ -29,6 +29,8 @@ var botCommands = []telegram.BotCommand{
 	{Command: "report", Description: "Report this group message"},
 	{Command: "clone", Description: "Make your own copy of this bot"},
 	{Command: "help", Description: "All commands, by category"},
+	{Command: "setwelcome", Description: "Configure this group’s welcome message"},
+	{Command: "removewelcome", Description: "Remove this group’s welcome message"},
 	{Command: "start", Description: "Show the home screen"},
 }
 
