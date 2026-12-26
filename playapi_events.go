@@ -60,20 +60,26 @@ func (a *App) onStreamEnded(chatID int64) {
 	finished, hadCurrent := a.queue.Current(chatID)
 	next, hasNext := a.queue.Advance(chatID)
 	if !hasNext && hadCurrent && a.autoplayEnabled(chatID) {
-		// Resolve one related track only after the existing queue is empty.
-		// This keeps autoplay opt-in and avoids changing manually queued order.
-		related, err := a.yt.Resolve("related songs to " + finished.Title)
-		if err == nil && related.URL != "" && related.Title != finished.Title {
-			song := queue.Song{
-				Title: related.Title, URL: related.URL, Duration: related.Duration,
-				Thumbnail: related.Thumbnail, Query: "autoplay",
-				RequesterID: finished.RequesterID, RequesterName: finished.RequesterName,
-			}
+		// Load candidates from Japan's Top Songs chart only. The chart list is
+		// cached by ytapi, so subsequent transitions don't re-fetch it.
+		processing, _ := a.tg.SendMessage(chatID, "🔎 Finding the next track from Japan's Top Songs…", nil)
+		song, err := a.nextJapanChartSong(chatID, finished)
+		if err == nil {
 			if position := a.queue.Push(chatID, song); position == 1 {
-				processing, _ := a.tg.SendMessage(chatID, processingSnowflake, nil)
+				a.rememberAutoplaySong(chatID, song)
 				a.startPlayback(chatID, processing, song)
 				return
 			}
+			// A user queued a track while the chart was loading. Preserve
+			// that manual request and don't insert autoplay ahead of it.
+			if processing != nil {
+				_ = a.tg.DeleteMessage(chatID, processing.MessageID)
+			}
+			return
+		}
+		a.log.Warn("Japan chart autoplay could not find a next track", "chat_id", chatID, "err", err)
+		if processing != nil {
+			_ = a.tg.DeleteMessage(chatID, processing.MessageID)
 		}
 	}
 	if !hasNext {
