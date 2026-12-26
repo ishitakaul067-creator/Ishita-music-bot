@@ -83,6 +83,9 @@ type App struct {
 	pendingMu   sync.Mutex
 	pendingPlay map[int64]queue.Song
 
+	autoplayMu sync.RWMutex
+	autoplay   map[int64]bool
+
 	maintenance     atomic.Bool
 	offline         atomic.Bool
 	maintenanceMu   sync.Mutex
@@ -167,6 +170,7 @@ func main() {
 		premium:   newPremiumCache(),
 		playLocks: newChatLocks(),
 		progress:  newProgressTracker(),
+		autoplay:  make(map[int64]bool),
 		precache:  newPrecacher("http://127.0.0.1:"+cfg.Port+"/cache?url=", log),
 
 		clones:     newCloneRegistry(),
@@ -626,6 +630,21 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 		}
 	case cq.Data == "add_to_playlist":
 		a.cbAddToPlaylist(cq)
+	case cq.Data == "autoplay_toggle":
+		if !a.requireControlAdminCallback(cq) {
+			return
+		}
+		enabled := a.toggleAutoplay(chatID)
+		song, ok := a.queue.Current(chatID)
+		if ok {
+			_ = a.tg.EditMessageReplyMarkup(chatID, cq.Message.MessageID,
+				playerKeyboardFor(song.Title, 0, iso8601ToSeconds(song.Duration), enabled))
+		}
+		label := "Autoplay turned OFF."
+		if enabled {
+			label = "Autoplay turned ON. I'll find a related track when the queue ends."
+		}
+		_ = a.tg.AnswerCallbackQuery(cq.ID, label)
 	case cq.Data == "play_playlist":
 		a.cbPlayPlaylist(cq)
 	case strings.HasPrefix(cq.Data, "playlist_page|"):
@@ -905,7 +924,7 @@ func (a *App) startPlayback(chatID int64, processing *telegram.SentMessage, song
 
 	total := iso8601ToSeconds(song.Duration)
 	caption := playerCaption(song.Title, requesterMention, displayServer, modeText)
-	kb := playerKeyboard(total)
+	kb := playerKeyboardFor(song.Title, 0, total, a.autoplayEnabled(chatID))
 	card := a.sendPlayerCard(chatID, processing, caption, kb, song.Thumbnail)
 	if card != nil {
 		a.progress.Start(chatID, card.MessageID, total, a.renderProgress)
@@ -1070,7 +1089,8 @@ func (a *App) sendPlayerCard(chatID int64, processing *telegram.SentMessage, cap
 // renderProgress redraws the player card's keyboard with the bar advanced
 // to elapsed — the callback the progress tracker ticks.
 func (a *App) renderProgress(chatID int64, messageID int, elapsed, total float64) error {
-	return a.tg.EditMessageReplyMarkup(chatID, messageID, playerKeyboardAt(elapsed, total))
+	song, _ := a.queue.Current(chatID)
+	return a.tg.EditMessageReplyMarkup(chatID, messageID, playerKeyboardFor(song.Title, elapsed, total, a.autoplayEnabled(chatID)))
 }
 
 func (a *App) cmdSkip(chatID int64, actor string) {
