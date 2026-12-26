@@ -27,9 +27,9 @@ func messagePermalink(chat telegram.Chat, messageID int) string {
 	return ""
 }
 
-// cmdReport reports the /report command message itself. No reply or user tag
-// is required: the sender of this command is the reported user and the
-// original command message is copied to the configured owners.
+// cmdReport sends a report to the actual creator and administrators of the
+// current group. Telegram only allows a bot to DM users who have started it;
+// if no admin can receive a DM, the report is posted in the group instead.
 func (a *App) cmdReport(m *telegram.Message) {
 	if m == nil || m.From == nil {
 		return
@@ -38,8 +38,11 @@ func (a *App) cmdReport(m *telegram.Message) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "Use /report in a group.", nil)
 		return
 	}
-	if len(a.ownerIDs) == 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ No moderators are configured to receive reports.", nil)
+
+	admins, err := a.tg.GetChatAdministrators(m.Chat.ID)
+	if err != nil {
+		a.log.Warn("could not get group administrators for report", "chat_id", m.Chat.ID, "err", err)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ I couldn't load this group's admins. Please check that I'm still in the group and try again.", nil)
 		return
 	}
 
@@ -62,19 +65,27 @@ func (a *App) cmdReport(m *telegram.Message) {
 	}
 
 	delivered := 0
-	for ownerID := range a.ownerIDs {
-		if _, err := a.tg.SendMessage(ownerID, header, nil); err != nil {
-			a.log.Warn("could not deliver report header to owner", "owner_id", ownerID, "err", err)
+	for _, admin := range admins {
+		if admin.User == nil || admin.User.IsBot {
 			continue
 		}
-		if _, err := a.tg.CopyMessageWithResult(ownerID, m.Chat.ID, m.MessageID); err != nil {
-			a.log.Warn("could not copy reported command message to owner", "owner_id", ownerID, "err", err)
+		if _, sendErr := a.tg.SendMessage(admin.User.ID, header, nil); sendErr != nil {
+			a.log.Debug("could not DM group admin about report", "admin_id", admin.User.ID, "chat_id", m.Chat.ID, "err", sendErr)
+			continue
 		}
 		delivered++
+		if m.MessageID != 0 {
+			if _, copyErr := a.tg.CopyMessageWithResult(admin.User.ID, m.Chat.ID, m.MessageID); copyErr != nil {
+				a.log.Warn("could not copy reported message to group admin", "admin_id", admin.User.ID, "message_id", m.MessageID, "err", copyErr)
+			}
+		}
 	}
+
 	if delivered == 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ I couldn't deliver the report. Please contact a group admin.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID,
+			"🚩 <b>Group report</b>\nNo group admin could be reached by DM. Please review this report, group admins.",
+			nil)
 		return
 	}
-	_, _ = a.tg.SendMessage(m.Chat.ID, "🚩 Report sent to the moderation team for review.", nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, "🚩 Report sent to the group owner and admins who can receive bot DMs.", nil)
 }
