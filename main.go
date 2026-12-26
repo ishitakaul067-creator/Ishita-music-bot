@@ -86,6 +86,7 @@ type App struct {
 
 	autoplayMu sync.RWMutex
 	autoplay   map[int64]bool
+	autoplayRecent map[int64][]string
 
 	maintenance     atomic.Bool
 	offline         atomic.Bool
