@@ -63,20 +63,24 @@ func (a *App) onStreamEnded(chatID int64) {
 		// cached by ytapi, so subsequent transitions don't re-fetch it.
 		processing, _ := a.tg.SendMessage(chatID, "🔎 Finding the next track from Japan's Top Songs…", nil)
 		song, err := a.nextJapanChartSong(chatID, finished)
+		if err != nil {
+			a.log.Warn("Japan chart autoplay unavailable; trying a related-song fallback", "chat_id", chatID, "err", err)
+			song, err = a.fallbackAutoplaySong(chatID, finished)
+		}
 		if err == nil {
 			if position := a.queue.Push(chatID, song); position == 1 {
 				a.rememberAutoplaySong(chatID, song)
 				a.startPlayback(chatID, processing, song)
 				return
 			}
-			// A user queued a track while the chart was loading. Preserve
+			// A user queued a track while recommendations were loading. Preserve
 			// that manual request and don't insert autoplay ahead of it.
 			if processing != nil {
 				_ = a.tg.DeleteMessage(chatID, processing.MessageID)
 			}
 			return
 		}
-		a.log.Warn("Japan chart autoplay could not find a next track", "chat_id", chatID, "err", err)
+		a.log.Warn("autoplay could not find a next track", "chat_id", chatID, "err", err)
 		if processing != nil {
 			_ = a.tg.DeleteMessage(chatID, processing.MessageID)
 		}
