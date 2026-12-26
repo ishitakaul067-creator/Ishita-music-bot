@@ -605,6 +605,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		}
 	case "/stats":
 		a.cmdStats(m)
+	case "/assistant":
+		a.cmdAssistant(m)
 	case "/live":
 		a.cmdLive(m)
 	case "/admin":
