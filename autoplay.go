@@ -1,10 +1,11 @@
 package main
 
 import (
-	"strings"
 	"fmt"
+	"strings"
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/queue"
+	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
 )
 
 // autoplayEnabled reports whether a chat has opted into related-track autoplay.
