@@ -525,6 +525,7 @@ func (c *Client) UnpinChatMessage(chatID int64, messageID int) error {
 // field, which is all IsAdmin needs.
 type ChatMember struct {
 	Status string `json:"status"` // "creator", "administrator", "member", "restricted", "left", "kicked"
+	User   *User  `json:"user"`
 }
 
 func (c *Client) GetChatMember(chatID, userID int64) (*ChatMember, error) {
@@ -544,6 +545,16 @@ func (c *Client) IsAdmin(chatID, userID int64) (bool, error) {
 		return false, err
 	}
 	return m.Status == "creator" || m.Status == "administrator", nil
+}
+
+// GetChatAdministrators returns the creator and administrator accounts
+// for a group or supergroup. Telegram requires the bot to be a member.
+func (c *Client) GetChatAdministrators(chatID int64) ([]ChatMember, error) {
+	var out []ChatMember
+	if err := c.call("getChatAdministrators", map[string]any{"chat_id": chatID}, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetChatByUsername resolves a public @username to its Chat (works for
