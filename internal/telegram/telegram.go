@@ -688,6 +688,7 @@ type Message struct {
 
 	Photo    []PhotoSize `json:"photo"`
 	Video    *Video      `json:"video"`
+	NewChatMembers []User `json:"new_chat_members"`
 
 	ReplyToMessage *Message `json:"reply_to_message"`
 }
