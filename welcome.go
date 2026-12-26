@@ -127,7 +127,7 @@ func (a *App) handleWelcomeInput(m *telegram.Message) bool {
 }
 func (a *App) sendWelcomeConfig(chatID int64,cfg store.GroupWelcome) {
  text:=strings.TrimSpace(cfg.Text); if text=="" { text="💜 Welcome, {name}!" }
- if cfg.VideoFileID!="" { if _,err:=a.tg.SendVideoFile(chatID,cfg.VideoFileID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome video send failed","chat_id",chatID,"err",err) }; return }
+ if cfg.VideoFileID!="" { if _,err:=a.tg.SendVideoFileWithKeyboard(chatID,cfg.VideoFileID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome video send failed","chat_id",chatID,"err",err) }; return }
  if cfg.PhotoFileID!="" { if _,err:=a.tg.SendPhoto(chatID,cfg.PhotoFileID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome photo send failed","chat_id",chatID,"err",err) }; return }
  if _,err:=a.tg.SendMessage(chatID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome send failed","chat_id",chatID,"err",err) }
 }
