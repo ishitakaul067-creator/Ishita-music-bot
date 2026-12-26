@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -200,41 +201,111 @@ func (a *App) cmdUnmute(m *telegram.Message, args string) {
 	_, _ = a.tg.SendMessage(m.Chat.ID, "🔊 "+mentionHTML(targetID)+" can talk again.", nil)
 }
 
+var muteDurationToken = regexp.MustCompile(`(\\d+)\\s*(years?|yrs?|y|months?|mos?|mo|weeks?|wks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|min|m|seconds?|secs?|sec|s)`)
+
+func parseMuteDuration(raw string) (time.Duration, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 10 * time.Minute, nil
+	}
+	matches := muteDurationToken.FindAllStringSubmatchIndex(raw, -1)
+	if len(matches) == 0 {
+		return 0, fmt.Errorf("invalid duration")
+	}
+	var total time.Duration
+	last := 0
+	for _, match := range matches {
+		if strings.TrimSpace(raw[last:match[0]]) != "" {
+			return 0, fmt.Errorf("invalid duration")
+		}
+		n, err := strconv.ParseInt(raw[match[2]:match[3]], 10, 64)
+		if err != nil || n <= 0 {
+			return 0, fmt.Errorf("invalid duration")
+		}
+		unit := raw[match[4]:match[5]]
+		var multiplier time.Duration
+		switch unit {
+		case "y", "Y", "yr", "yrs", "year", "years", "Yr", "Yrs", "Year", "Years":
+			multiplier = 365 * 24 * time.Hour
+		case "M", "Mo", "MO", "mo", "month", "months", "Month", "Months", "mos", "Mos":
+			multiplier = 30 * 24 * time.Hour
+		case "w", "W", "wk", "wks", "week", "weeks", "Wk", "Wks", "Week", "Weeks":
+			multiplier = 7 * 24 * time.Hour
+		case "d", "D", "day", "days", "Day", "Days":
+			multiplier = 24 * time.Hour
+		case "h", "H", "hr", "hrs", "hour", "hours", "Hr", "Hrs", "Hour", "Hours":
+			multiplier = time.Hour
+		case "m", "min", "mins", "minute", "minutes", "Min", "Mins", "Minute", "Minutes":
+			multiplier = time.Minute
+		case "s", "S", "sec", "secs", "second", "seconds", "Sec", "Secs", "Second", "Seconds":
+			multiplier = time.Second
+		default:
+			return 0, fmt.Errorf("unknown duration unit")
+		}
+		if n > int64((366*24*time.Hour)/multiplier) {
+			return 0, fmt.Errorf("duration too long")
+		}
+		total += time.Duration(n) * multiplier
+		if total > 366*24*time.Hour {
+			return 0, fmt.Errorf("duration too long")
+		}
+		last = match[1]
+	}
+	if strings.TrimSpace(raw[last:]) != "" || total <= 0 {
+		return 0, fmt.Errorf("invalid duration")
+	}
+	return total, nil
+}
+
+func formatMuteDuration(d time.Duration) string {
+	seconds := int64(d / time.Second)
+	units := []struct {
+		size int64
+		name string
+	}{{365 * 86400, "year"}, {30 * 86400, "month"}, {7 * 86400, "week"}, {86400, "day"}, {3600, "hour"}, {60, "minute"}, {1, "second"}}
+	parts := make([]string, 0, 3)
+	for _, unit := range units {
+		if seconds >= unit.size {
+			n := seconds / unit.size
+			seconds %= unit.size
+			name := unit.name
+			if n != 1 { name += "s" }
+			parts = append(parts, fmt.Sprintf("%d %s", n, name))
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 func (a *App) cmdTmute(m *telegram.Message, args string) {
 	if !a.requireGroupAdmin(m) {
 		return
 	}
 
-	// A duration is optional. If omitted, use a short 10-minute mute so
-	// admins can simply reply with /tmute or tag a user with /tmute @user.
-	const defaultMinutes = 10
-	minutes := defaultMinutes
 	parts := strings.Fields(strings.TrimSpace(args))
 	targetArgs := strings.TrimSpace(args)
+	durationText := ""
 
-	// When the command is a reply, its target is already unambiguous; a
-	// single numeric argument is therefore interpreted as the duration.
-	// Without a reply, the last numeric argument is the duration and the
-	// preceding text identifies the target.
-	if len(parts) > 0 {
-		if n, err := strconv.Atoi(parts[len(parts)-1]); err == nil {
-			minutes = n
-			if m.ReplyToMessage == nil {
-				targetArgs = strings.TrimSpace(strings.Join(parts[:len(parts)-1], " "))
-			} else {
-				targetArgs = ""
-			}
+	// On a reply, all arguments describe the duration. Otherwise the final
+	// argument is the duration and the preceding argument identifies the user.
+	if m.ReplyToMessage != nil {
+		durationText = strings.TrimSpace(args)
+	} else if len(parts) >= 2 {
+		last := parts[len(parts)-1]
+		if muteDurationToken.MatchString(last) {
+			durationText = last
+			targetArgs = strings.TrimSpace(strings.Join(parts[:len(parts)-1], " "))
 		}
 	}
 
-	if minutes < 1 || minutes > 10080 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⏱ Choose a mute duration from 1 to 10080 minutes (7 days).", nil)
+	duration, err := parseMuteDuration(durationText)
+	if err != nil || duration > 366*24*time.Hour {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⏱ Usage: /tmute @username 10m, /tmute 123456789 2h, or reply with /tmute 100d. Units: y=year, M=month, w=week, d=day, h=hour, m=minute, s=second. Maximum: 366 days.", nil)
 		return
 	}
 
 	targetID, errMsg := admin.ExtractTargetUser(a.tg, m, targetArgs)
 	if errMsg != "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, errMsg+"\nUsage: /tmute @username [minutes], /tmute user_id [minutes], or reply with /tmute [minutes]. Default: 10 minutes.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, errMsg+"\nUsage: /tmute @username 10m, /tmute user_id 2h, or reply with /tmute 100d. Default: 10 minutes.", nil)
 		return
 	}
 	if targetID <= 0 {
@@ -242,14 +313,14 @@ func (a *App) cmdTmute(m *telegram.Message, args string) {
 		return
 	}
 
-	until := time.Now().Add(time.Duration(minutes) * time.Minute).Unix()
+	until := time.Now().Add(duration).Unix()
 	if err := a.tg.RestrictChatMember(m.Chat.ID, targetID, mutedPermissions(), until); err != nil {
 		a.log.Warn("temporary mute failed", "chat_id", m.Chat.ID, "target", targetID, "err", err)
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ "+htmlEscape(controlError(err.Error())), nil)
 		return
 	}
 	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "TMUTE")
-	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted for %d minutes.", mentionHTML(targetID), minutes), nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted for %s.", mentionHTML(targetID), formatMuteDuration(duration)), nil)
 }
 
 // cmdGroups lists groups known to the bot.
