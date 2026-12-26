@@ -803,3 +803,45 @@ func (s *Store) ListAuditEvents(ctx context.Context, limit int64) ([]AuditEvent,
 	}
 	return events, nil
 }
+
+ 
+// --- Restart confirmation ---
+// Keep the in-flight Telegram message reference in Mongo because the bot
+// process is terminated by Railway before it can send the completion reply.
+type RestartNotice struct {
+	ChatID    int64 `bson:"chat_id"`
+	MessageID int   `bson:"message_id"`
+	CreatedAt int64 `bson:"created_at"`
+}
+
+func (s *Store) SaveRestartNotice(ctx context.Context, chatID int64, messageID int) error {
+	_, err := s.stateBackup.UpdateOne(ctx, bson.M{"_id": "singleton"}, bson.M{
+		"$set": bson.M{"state.restart_notice": RestartNotice{
+			ChatID: chatID, MessageID: messageID, CreatedAt: time.Now().Unix(),
+		}},
+	}, options.Update().SetUpsert(true))
+	return err
+}
+
+func (s *Store) GetRestartNotice(ctx context.Context) (*RestartNotice, error) {
+	var doc struct {
+		State struct {
+			Notice *RestartNotice `bson:"restart_notice"`
+		} `bson:"state"`
+	}
+	err := s.stateBackup.FindOne(ctx, bson.M{"_id": "singleton"}).Decode(&doc)
+	if err == mongo.ErrNoDocuments {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return doc.State.Notice, nil
+}
+
+func (s *Store) ClearRestartNotice(ctx context.Context) error {
+	_, err := s.stateBackup.UpdateOne(ctx, bson.M{"_id": "singleton"}, bson.M{
+		"$unset": bson.M{"state.restart_notice": ""},
+	})
+	return err
+}
