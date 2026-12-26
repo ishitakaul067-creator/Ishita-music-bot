@@ -55,6 +55,7 @@ func helpCmd(cmd, desc string) string {
 var helpMusicText = "🎵 <b>ᴍᴜsɪᴄ &amp; ᴘʟᴀʏʙᴀᴄᴋ</b>\n" +
 	helpCmd("/play &lt;song name or URL&gt;", "Play a song (YouTube/Spotify/Resso/Apple Music/SoundCloud).") +
 	helpCmd("/queue", "Show the queue, with per-song play-now and remove buttons.") +
+	helpCmd("/jautoplay", "Toggle Japanese popular songs, anime openings/endings and Japanese movie music autoplay.") +
 	helpCmd("/skip", "Skip the current song. <i>(Admins only in groups)</i>.") +
 	helpCmd("/pause", "Pause playback. <i>(Admins only in groups)</i>.") +
 	helpCmd("/resume", "Resume playback. <i>(Admins only in groups)</i>.") +
