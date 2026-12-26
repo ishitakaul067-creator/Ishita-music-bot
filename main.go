@@ -390,6 +390,15 @@ func (a *App) registerBroadcastChat(chat telegram.Chat) {
 }
 
 func (a *App) handleMessage(m *telegram.Message) {
+	// Any new command ends an unfinished welcome setup for this user.
+	// Do not let media/text capture consume commands such as /play or /help.
+	if m != nil && m.From != nil && strings.HasPrefix(strings.TrimSpace(m.Text), "/") {
+		a.welcomeMu.Lock()
+		if d := a.welcomeDrafts[m.Chat.ID]; d != nil && d.UserID == m.From.ID {
+			delete(a.welcomeDrafts, m.Chat.ID)
+		}
+		a.welcomeMu.Unlock()
+	}
 	if a.handleWelcomeInput(m) { return }
 	if a.moderateAdultContent(m) {
 		return
