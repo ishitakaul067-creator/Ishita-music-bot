@@ -92,7 +92,7 @@ func (a *App) cmdReset(m *telegram.Message) {
 		// final confirmation below is best-effort because the VM may shut
 		// down immediately after Railway accepts the restart.
 		a.sendResetResult(chatID,
-			"♻️ <b>Restarting now.</b>\\n\\nThe service restart request is being sent…")
+			"♻️ <b>Restarting now.</b>\n\nThe service restart request is being sent…")
 
 		mutation := fmt.Sprintf(`mutation {
   deploymentRestart(id: %q)
