@@ -6,6 +6,7 @@ package ytapi
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/ishitakaul07-exe/Ishita-music/internal/core/ytdlp"
@@ -13,9 +14,45 @@ import (
 
 type Client struct {
 	dl *ytdlp.Client
+	chartMu sync.Mutex
+	chartAt time.Time
+	chart []SearchResult
 }
 
 func New(dl *ytdlp.Client) *Client { return &Client{dl: dl} }
+
+const japanTopSongsPlaylist = "https://www.youtube.com/playlist?list=PL4fGSI1pDJn4-UIb6RKHdxam-oAUULIGB"
+
+// JapanChartSongs returns the Japan Top Songs playlist, cached briefly so
+// autoplay doesn't make a slow playlist request after every finished track.
+func (c *Client) JapanChartSongs() ([]SearchResult, error) {
+	c.chartMu.Lock()
+	defer c.chartMu.Unlock()
+	if len(c.chart) > 0 && time.Since(c.chartAt) < 30*time.Minute {
+		return append([]SearchResult(nil), c.chart...), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	defer cancel()
+	entries, err := c.dl.SearchPlaylist(ctx, japanTopSongsPlaylist, 100)
+	if err != nil {
+		if len(c.chart) > 0 {
+			return append([]SearchResult(nil), c.chart...), nil
+		}
+		return nil, fmt.Errorf("ytapi: Japan chart: %s", ytdlp.Strip(err))
+	}
+	out := make([]SearchResult, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, SearchResult{
+			Title: entry.Title, URL: entry.URL,
+			Duration: isoDuration(entry.Seconds), Thumbnail: entry.Thumbnail,
+		})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("ytapi: Japan chart is empty")
+	}
+	c.chart, c.chartAt = out, time.Now()
+	return append([]SearchResult(nil), out...), nil
+}
 
 type SearchResult struct {
 	Title     string
