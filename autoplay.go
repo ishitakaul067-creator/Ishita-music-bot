@@ -98,6 +98,39 @@ func (a *App) nextJapanChartSong(chatID int64, finished queue.Song) (queue.Song,
 	return queue.Song{}, fmt.Errorf("no unused Japan chart tracks remain")
 }
 
+// fallbackAutoplaySong keeps autoplay alive if the chart playlist is temporarily unavailable.
+func (a *App) fallbackAutoplaySong(chatID int64, finished queue.Song) (queue.Song, error) {
+	queries := make([]string, 0, 3)
+	if artist := autoplayArtistHint(finished.Title); artist != "" {
+		queries = append(queries, artist+" popular songs")
+	}
+	queries = append(queries, finished.Title+" similar songs", "Japan trending songs J-pop")
+	used := map[string]bool{finished.URL: true}
+	for _, recent := range a.autoplayRecent[chatID] {
+		used[recent] = true
+	}
+	for _, queued := range a.queue.List(chatID) {
+		used[queued.URL] = true
+	}
+	var lastErr error
+	for _, query := range queries {
+		result, err := a.yt.Resolve(query)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if result.URL == "" || used[result.URL] {
+			continue
+		}
+		return queue.Song{Title: result.Title, URL: result.URL, Duration: result.Duration, Thumbnail: result.Thumbnail,
+			Query: "Autoplay recommendation", RequesterID: finished.RequesterID, RequesterName: finished.RequesterName}, nil
+	}
+	if lastErr != nil {
+		return queue.Song{}, lastErr
+	}
+	return queue.Song{}, fmt.Errorf("no new autoplay recommendation found")
+}
+
 func (a *App) rememberAutoplaySong(chatID int64, song queue.Song) {
 	a.autoplayMu.Lock()
 	defer a.autoplayMu.Unlock()
