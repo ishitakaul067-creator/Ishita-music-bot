@@ -186,6 +186,11 @@ func main() {
 	app.router.SetBotID(strconv.FormatInt(me.ID, 10))
 	app.botID = me.ID
 	app.botUsername = me.Username
+	// Build the Add Me button from Telegram's verified username; an empty URL
+	// makes Telegram reject the entire /start inline keyboard.
+	if me.Username != "" {
+		addToGroupURL = "https://t.me/" + me.Username + "?startgroup=true"
+	}
 	log.Info("bot identified", "username", me.Username)
 	app.assistants = newAssistantGuard(app.tg, app.router, log)
 	app.promo = newPromoter(app.tg)
