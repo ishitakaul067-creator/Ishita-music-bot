@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/ishitakaul07-exe/Ishita-music/internal/queue"
 )
 
 // playAPIEvent mirrors the JSON play-api POSTs to /playapi-events — see
@@ -55,7 +57,25 @@ func (a *App) handlePlayAPIEvent(w http.ResponseWriter, r *http.Request) {
 // wait out a fixed idle timeout and leave late.
 func (a *App) onStreamEnded(chatID int64) {
 	a.progress.Stop(chatID)
+	finished, hadCurrent := a.queue.Current(chatID)
 	next, hasNext := a.queue.Advance(chatID)
+	if !hasNext && hadCurrent && a.autoplayEnabled(chatID) {
+		// Resolve one related track only after the existing queue is empty.
+		// This keeps autoplay opt-in and avoids changing manually queued order.
+		related, err := a.yt.Resolve("related songs to " + finished.Title)
+		if err == nil && related.URL != "" && related.Title != finished.Title {
+			song := queue.Song{
+				Title: related.Title, URL: related.URL, Duration: related.Duration,
+				Thumbnail: related.Thumbnail, Query: "autoplay",
+				RequesterID: finished.RequesterID, RequesterName: finished.RequesterName,
+			}
+			if position := a.queue.Push(chatID, song); position == 1 {
+				processing, _ := a.tg.SendMessage(chatID, processingSnowflake, nil)
+				a.startPlayback(chatID, processing, song)
+				return
+			}
+		}
+	}
 	if !hasNext {
 		a.queue.Clear(chatID)
 		server := a.router.ServerFor(chatID, false)
