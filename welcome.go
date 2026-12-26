@@ -15,6 +15,7 @@ type welcomeDraft struct {
  UserID int64
  Text string
  PhotoFileID string
+ VideoFileID string
  Buttons telegram.InlineKeyboard
  Mode string
 }
@@ -22,7 +23,7 @@ type welcomeDraft struct {
 func welcomeMenu() telegram.InlineKeyboard {
  return telegram.InlineKeyboard{
   {{Text:"📝 Text",CallbackData:"welcome:text"},{Text:"👀 Preview",CallbackData:"welcome:preview"}},
-  {{Text:"🖼 Media",CallbackData:"welcome:media"},{Text:"🔗 Buttons",CallbackData:"welcome:buttons"}},
+  {{Text:"🖼 Photo / Video",CallbackData:"welcome:media"},{Text:"🔗 Buttons",CallbackData:"welcome:buttons"}},
   {{Text:"💾 Save",CallbackData:"welcome:save",Style:telegram.StyleSuccess}},
  }
 }
@@ -50,21 +51,21 @@ func (a *App) handleWelcomeCallback(cq *telegram.CallbackQuery) {
  case "text","media","buttons":
   d.Mode=action
   a.welcomeMu.Unlock()
-  prompt:=map[string]string{"text":"📝 Send the welcome text now. Use {name} and {id} placeholders.","media":"🖼 Send a photo in this group; its caption will be used as welcome text.","buttons":"🔗 Send one link per line: <code>Button name | https://example.com</code>"}[action]
+  prompt:=map[string]string{"text":"📝 Send the welcome text now. Use {name} and {id} placeholders.","media":"🖼 Send a photo OR video in this group. Its caption will be used as welcome text.","buttons":"🔗 Send one link per line: <code>Button name | https://example.com</code>"}[action]
   _=a.tg.AnswerCallbackQuery(cq.ID,"")
   _,_=a.tg.SendMessage(chatID,prompt,nil)
  case "preview":
   copyD:=*d
   a.welcomeMu.Unlock()
   _=a.tg.AnswerCallbackQuery(cq.ID,"Preview")
-  a.sendWelcomeConfig(chatID,store.GroupWelcome{Text:copyD.Text,PhotoFileID:copyD.PhotoFileID,Buttons:copyD.Buttons})
+  a.sendWelcomeConfig(chatID,store.GroupWelcome{Text:copyD.Text,PhotoFileID:copyD.PhotoFileID,VideoFileID:copyD.VideoFileID,Buttons:copyD.Buttons})
  case "save":
   copyD:=*d
   a.welcomeMu.Unlock()
-  if strings.TrimSpace(copyD.Text)=="" && copyD.PhotoFileID=="" { _=a.tg.AnswerCallbackQuery(cq.ID,"Add text or photo first."); return }
+  if strings.TrimSpace(copyD.Text)=="" && copyD.PhotoFileID=="" && copyD.VideoFileID=="" { _=a.tg.AnswerCallbackQuery(cq.ID,"Add text or photo first."); return }
   if a.db==nil { _=a.tg.AnswerCallbackQuery(cq.ID,"Database unavailable."); return }
   ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
-  err:=a.db.SaveGroupWelcome(ctx,store.GroupWelcome{ChatID:chatID,Text:copyD.Text,PhotoFileID:copyD.PhotoFileID,Buttons:copyD.Buttons})
+  err:=a.db.SaveGroupWelcome(ctx,store.GroupWelcome{ChatID:chatID,Text:copyD.Text,PhotoFileID:copyD.PhotoFileID,VideoFileID:copyD.VideoFileID,Buttons:copyD.Buttons})
   cancel()
   if err!=nil { _=a.tg.AnswerCallbackQuery(cq.ID,"Save failed."); return }
   a.welcomeMu.Lock(); delete(a.welcomeDrafts,chatID); a.welcomeMu.Unlock()
@@ -86,8 +87,17 @@ func (a *App) handleWelcomeInput(m *telegram.Message) bool {
   if strings.TrimSpace(m.Text)=="" { a.welcomeMu.Unlock(); _,_=a.tg.SendMessage(m.Chat.ID,"Please send text.",nil); return true }
   d.Text=htmlEscape(m.Text)
  case "media":
-  if len(m.Photo)==0 { a.welcomeMu.Unlock(); _,_=a.tg.SendMessage(m.Chat.ID,"Please send a photo.",nil); return true }
-  d.PhotoFileID=m.Photo[len(m.Photo)-1].FileID
+  if len(m.Photo)>0 {
+   d.PhotoFileID=m.Photo[len(m.Photo)-1].FileID
+   d.VideoFileID=""
+  } else if m.Video!=nil {
+   d.VideoFileID=m.Video.FileID
+   d.PhotoFileID=""
+  } else {
+   a.welcomeMu.Unlock()
+   _,_=a.tg.SendMessage(m.Chat.ID,"Please send a photo or video.",nil)
+   return true
+  }
   if m.Caption!="" { d.Text=htmlEscape(m.Caption) }
  case "buttons":
   rows:=strings.Split(m.Text,"\n")
@@ -110,6 +120,7 @@ func (a *App) handleWelcomeInput(m *telegram.Message) bool {
 }
 func (a *App) sendWelcomeConfig(chatID int64,cfg store.GroupWelcome) {
  text:=strings.TrimSpace(cfg.Text); if text=="" { text="💜 Welcome, {name}!" }
+ if cfg.VideoFileID!="" { if _,err:=a.tg.SendVideoFile(chatID,cfg.VideoFileID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome video send failed","chat_id",chatID,"err",err) }; return }
  if cfg.PhotoFileID!="" { if _,err:=a.tg.SendPhoto(chatID,cfg.PhotoFileID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome photo send failed","chat_id",chatID,"err",err) }; return }
  if _,err:=a.tg.SendMessage(chatID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome send failed","chat_id",chatID,"err",err) }
 }
@@ -117,7 +128,7 @@ func (a *App) handleWelcomeNewMembers(m *telegram.Message) {
  if m==nil || a.db==nil { return }
  ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second); cfg,err:=a.db.GetGroupWelcome(ctx,m.Chat.ID); cancel()
  if err!=nil || cfg==nil { return }
- for _,u:=range m.NewChatMembers { if u.IsBot { continue }; name:=strings.TrimSpace(u.FirstName+" "+u.LastName); if name=="" { name="there" }; text:=strings.ReplaceAll(cfg.Text,"{name}",htmlEscape(name)); text=strings.ReplaceAll(text,"{id}",fmt.Sprint(u.ID)); a.sendWelcomeConfig(m.Chat.ID,store.GroupWelcome{Text:text,PhotoFileID:cfg.PhotoFileID,Buttons:cfg.Buttons}) }
+ for _,u:=range m.NewChatMembers { if u.IsBot { continue }; name:=strings.TrimSpace(u.FirstName+" "+u.LastName); if name=="" { name="there" }; text:=strings.ReplaceAll(cfg.Text,"{name}",htmlEscape(name)); text=strings.ReplaceAll(text,"{id}",fmt.Sprint(u.ID)); a.sendWelcomeConfig(m.Chat.ID,store.GroupWelcome{Text:text,PhotoFileID:cfg.PhotoFileID,VideoFileID:cfg.VideoFileID,Buttons:cfg.Buttons}) }
 }
 func (a *App) cmdRemoveWelcome(m *telegram.Message) {
  if m==nil || m.From==nil || (m.Chat.Type!="group" && m.Chat.Type!="supergroup") { return }
