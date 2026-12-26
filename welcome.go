@@ -94,8 +94,11 @@ func (a *App) handleWelcomeInput(m *telegram.Message) bool {
    d.VideoFileID=m.Video.FileID
    d.PhotoFileID=""
   } else {
+   // End media capture immediately so later group messages are never
+   // repeatedly treated as missing photo/video uploads.
+   d.Mode=""
    a.welcomeMu.Unlock()
-   _,_=a.tg.SendMessage(m.Chat.ID,"Please send a photo or video.",nil)
+   _,_=a.tg.SendMessage(m.Chat.ID,"ℹ️ Media upload cancelled. Normal messages will not trigger this prompt. Tap 🖼 Photo / Video only when you want to add or replace welcome media.",nil)
    return true
   }
   if m.Caption!="" { d.Text=htmlEscape(m.Caption) }
@@ -115,7 +118,11 @@ func (a *App) handleWelcomeInput(m *telegram.Message) bool {
  }
  d.Mode=""
  a.welcomeMu.Unlock()
- _,_=a.tg.SendMessage(m.Chat.ID,"✅ Updated. Open /setwelcome again to continue.",nil)
+ if mode=="media" {
+  _,_=a.tg.SendMessage(m.Chat.ID,"✅ Welcome media added to your draft. I won't ask again unless you tap 🖼 Photo / Video to replace it.",welcomeMenu())
+ } else {
+  _,_=a.tg.SendMessage(m.Chat.ID,"✅ Updated. Open /setwelcome again to continue.",nil)
+ }
  return true
 }
 func (a *App) sendWelcomeConfig(chatID int64,cfg store.GroupWelcome) {
