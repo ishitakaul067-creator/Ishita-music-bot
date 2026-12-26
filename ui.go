@@ -252,11 +252,11 @@ func buildHomeScreen(userLink string) (string, telegram.InlineKeyboard) {
 		{{Text: "➕ " + toBoldUnicode("Add Me To Your Group"), URL: addToGroupURL, Style: telegram.StyleSuccess}},
 		{
 			{Text: "❓ " + toBoldUnicode("Commands & Help"), CallbackData: "show_help", Style: telegram.StylePrimary},
-			{Text: "💬 " + toBoldUnicode("Community"), URL: communityURL},
+			{Text: "💬 " + toBoldUnicode("Community"), URL: communityURL, Style: telegram.StylePrimary},
 		},
 		{
-			{Text: "🛟 " + toBoldUnicode("Support"), URL: supportURL},
-			{Text: "📢 " + toBoldUnicode("Updates"), URL: updatesURL},
+			{Text: "🛟 " + toBoldUnicode("Support"), URL: supportURL, Style: telegram.StylePrimary},
+			{Text: "📢 " + toBoldUnicode("Updates"), URL: updatesURL, Style: telegram.StylePrimary},
 		},
 	}
 
