@@ -106,7 +106,10 @@ func (a *App) fallbackAutoplaySong(chatID int64, finished queue.Song) (queue.Son
 	}
 	queries = append(queries, finished.Title+" similar songs", "Japan trending songs J-pop")
 	used := map[string]bool{finished.URL: true}
-	for _, recent := range a.autoplayRecent[chatID] {
+	a.autoplayMu.RLock()
+	recentURLs := append([]string(nil), a.autoplayRecent[chatID]...)
+	a.autoplayMu.RUnlock()
+	for _, recent := range recentURLs {
 		used[recent] = true
 	}
 	for _, queued := range a.queue.List(chatID) {
