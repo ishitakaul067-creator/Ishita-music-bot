@@ -60,7 +60,11 @@ func transformFont(input string, font fontAlphabet) string {
 			b.WriteRune(r)
 		}
 	}
-	return b.String()
+	result := b.String()
+	if font.name == "Wide Spaced" {
+		result = strings.TrimSpace(result)
+	}
+	return result
 }
 
 func (a *App) cmdFont(m *telegram.Message, args string) {
