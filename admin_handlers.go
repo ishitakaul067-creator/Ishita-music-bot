@@ -201,7 +201,7 @@ func (a *App) cmdUnmute(m *telegram.Message, args string) {
 	_, _ = a.tg.SendMessage(m.Chat.ID, "🔊 "+mentionHTML(targetID)+" can talk again.", nil)
 }
 
-var muteDurationToken = regexp.MustCompile(\`([0-9]+)([A-Za-z]+)\`)
+var muteDurationToken = regexp.MustCompile(`([0-9]+)([A-Za-z]+)`)
 
 func parseMuteDuration(raw string) (time.Duration, error) {
 	raw = strings.TrimSpace(raw)
