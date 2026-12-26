@@ -86,6 +86,7 @@ type App struct {
 
 	autoplayMu sync.RWMutex
 	autoplay   map[int64]bool
+	autoplayJapanese map[int64]bool
 	autoplayRecent map[int64][]string
 
 	maintenance     atomic.Bool
@@ -175,6 +176,7 @@ func main() {
 		playLocks: newChatLocks(),
 		progress:  newProgressTracker(),
 		autoplay:  make(map[int64]bool),
+		autoplayJapanese: make(map[int64]bool),
 		precache:  newPrecacher("http://127.0.0.1:"+cfg.Port+"/cache?url=", log),
 
 		clones:     newCloneRegistry(),
@@ -511,6 +513,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		}
 	case "/play":
 		a.cmdPlay(m, args)
+	case "/jautoplay":
+		a.cmdJAutoplay(m)
 	case "/skip", "/next":
 		if a.requireControlAdminCmd(m) {
 			a.cmdSkip(m.Chat.ID, actorOf(m.From))
@@ -1139,7 +1143,13 @@ func (a *App) renderProgress(chatID int64, messageID int, elapsed, total float64
 func (a *App) cmdSkip(chatID int64, actor string) {
 	a.progress.Stop(chatID)
 	server := a.router.ServerFor(chatID, false)
+	finished, hadCurrent := a.queue.Current(chatID)
 	next, hasNext := a.queue.Advance(chatID)
+	if !hasNext && hadCurrent && a.autoplayEnabled(chatID) {
+		processing, _ := a.tg.SendMessage(chatID, "🔎 Finding your next track…", nil)
+		go a.startAutoplayRecommendation(chatID, finished, processing, actor)
+		return
+	}
 	if !hasNext {
 		_ = a.router.Stop(server, chatID)
 		_, _ = a.tg.SendMessage(chatID, queueEndedText+byActor(actor), queueEndedKeyboard())
@@ -1167,6 +1177,7 @@ func (a *App) cmdStopGuarded(m *telegram.Message) {
 }
 
 func (a *App) cmdStop(chatID int64, actor string) {
+	a.setAutoplayMode(chatID, false, false)
 	a.progress.Stop(chatID)
 	server := a.router.ServerFor(chatID, false)
 	if err := a.router.Stop(server, chatID); err != nil {
