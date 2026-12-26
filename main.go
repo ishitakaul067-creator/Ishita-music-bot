@@ -181,6 +181,14 @@ func main() {
 		mainToken:  token,
 		webhookURL: webhookURL,
 	}
+	// Warm the Japan chart cache during startup so the first autoplay
+	// transition doesn't have to wait for a playlist fetch.
+	go func() {
+		if _, err := app.yt.JapanChartSongs(); err != nil {
+			log.Warn("Japan chart preload failed; autoplay will retry when needed", "err", err)
+		}
+	}()
+
 	me, err := app.tg.GetMe()
 	if err != nil {
 		log.Error("Telegram rejected BOT_TOKEN", "err", err)
