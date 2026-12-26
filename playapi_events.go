@@ -59,31 +59,11 @@ func (a *App) onStreamEnded(chatID int64) {
 	finished, hadCurrent := a.queue.Current(chatID)
 	next, hasNext := a.queue.Advance(chatID)
 	if !hasNext && hadCurrent && a.autoplayEnabled(chatID) {
-		// Load candidates from Japan's Top Songs chart only. The chart list is
-		// cached by ytapi, so subsequent transitions don't re-fetch it.
-		processing, _ := a.tg.SendMessage(chatID, "🔎 Finding the next track from Japan's Top Songs…", nil)
-		song, err := a.nextJapanChartSong(chatID, finished)
-		if err != nil {
-			a.log.Warn("Japan chart autoplay unavailable; trying a related-song fallback", "chat_id", chatID, "err", err)
-			song, err = a.fallbackAutoplaySong(chatID, finished)
-		}
-		if err == nil {
-			if position := a.queue.Push(chatID, song); position == 1 {
-				a.rememberAutoplaySong(chatID, song)
-				a.startPlayback(chatID, processing, song)
-				return
-			}
-			// A user queued a track while recommendations were loading. Preserve
-			// that manual request and don't insert autoplay ahead of it.
-			if processing != nil {
-				_ = a.tg.DeleteMessage(chatID, processing.MessageID)
-			}
-			return
-		}
-		a.log.Warn("autoplay could not find a next track", "chat_id", chatID, "err", err)
-		if processing != nil {
-			_ = a.tg.DeleteMessage(chatID, processing.MessageID)
-		}
+		// Choose recommendations from the mode explicitly selected in this chat.
+		// Manual requests queued while searching always retain priority.
+		processing, _ := a.tg.SendMessage(chatID, "🔎 Finding a track you'll like…", nil)
+		go a.startAutoplayRecommendation(chatID, finished, processing, "")
+		return
 	}
 	if !hasNext {
 		a.queue.Clear(chatID)
