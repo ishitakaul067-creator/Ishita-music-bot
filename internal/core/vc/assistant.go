@@ -59,6 +59,8 @@ type Assistant struct {
 	calls       map[int64]telegram.InputGroupCall // chatID -> the call we joined, for LeaveGroupCall/participant edits
 	waitConnect map[int64]chan error              // chatID -> pending connectCall waiting on onConnectionChange
 	dropped     map[int64]bool                    // chatID -> its call died; the calls entry is stale, rejoin before reusing
+	connecting  map[int64]bool                    // chats currently completing the join handshake
+	maxActiveCalls int                            // per-assistant concurrent voice-chat ceiling
 
 	onEnd func(chatID int64)
 }
@@ -103,6 +105,8 @@ func NewAssistant(ctx context.Context, apiID int32, apiHash, sessionString strin
 		calls:       make(map[int64]telegram.InputGroupCall),
 		waitConnect: make(map[int64]chan error),
 		dropped:     make(map[int64]bool),
+		connecting:  make(map[int64]bool),
+		maxActiveCalls: maxActiveCallsFromEnv(),
 	}
 
 	ntg.OnStreamEnd(func(chatID int64) {
@@ -191,6 +195,19 @@ func (a *Assistant) AssistantIdentity(ctx context.Context) (int64, string, error
 		return 0, "", err
 	}
 	return me.ID, me.Username, nil
+}
+
+
+// maxActiveCallsFromEnv bounds simultaneous group calls handled by this one
+// assistant. The default target is 35; operators can lower it for smaller
+// Railway instances or raise it only after real concurrent-call testing.
+func maxActiveCallsFromEnv() int {
+	const defaultLimit = 35
+	v := os.Getenv("MAX_ACTIVE_CALLS")
+	if v == "" { return defaultLimit }
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 { return defaultLimit }
+	return n
 }
 
 func (a *Assistant) ActiveChats() []int64 {
@@ -377,10 +394,28 @@ func (a *Assistant) Play(ctx context.Context, chatID int64, source string) error
 	a.mu.Lock()
 	_, already := a.calls[chatID]
 	dead := a.dropped[chatID]
-	a.mu.Unlock()
 	if already && !dead {
+		a.mu.Unlock()
 		return a.ntg.SetStreamSources(chatID, source)
 	}
+	if a.connecting[chatID] {
+		a.mu.Unlock()
+		return fmt.Errorf("vc: a voice-chat connection for this group is already starting")
+	}
+	// Count both established and in-flight joins so a burst of /play requests
+	// cannot oversubscribe the single native engine before handshakes finish.
+	if !already && len(a.calls)+len(a.connecting) >= a.maxActiveCalls {
+		limit := a.maxActiveCalls
+		a.mu.Unlock()
+		return fmt.Errorf("vc: this assistant is at its concurrent voice-chat limit (%d); try again when a group finishes", limit)
+	}
+	a.connecting[chatID] = true
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		delete(a.connecting, chatID)
+		a.mu.Unlock()
+	}()
 	if dead {
 		// Tear the dead call down before rejoining, so the native engine
 		// and the Telegram side both start from a clean state.
