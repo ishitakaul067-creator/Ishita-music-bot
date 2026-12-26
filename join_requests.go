@@ -92,6 +92,13 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 		}
 		if len(banners) > 0 {
 			_, sendErr = a.tg.SendPhoto(request.UserChatID, banners[mathrand.Intn(len(banners))], message, keyboard)
+			if sendErr != nil {
+				// Saved Telegram file IDs can become invalid after the bot token
+				// is rotated. Do not lose the entire DM: fall back to the bundled
+				// default banner, then to a text-only welcome if media also fails.
+				a.log.Warn("saved join-request banner failed; falling back to default banner", "user_id", request.From.ID, "err", sendErr)
+				_, sendErr = a.tg.SendCachedPhoto(request.UserChatID, "join-request-default", assets.DP, message, keyboard)
+			}
 		} else {
 			_, sendErr = a.tg.SendCachedPhoto(request.UserChatID, "join-request-default", assets.DP, message, keyboard)
 		}
@@ -99,7 +106,10 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 		_, sendErr = a.tg.SendMessage(request.UserChatID, message, keyboard)
 	}
 	if sendErr != nil {
-		a.log.Warn("could not send join-request welcome", "user_chat_id", request.UserChatID, "user_id", request.From.ID, "err", sendErr)
+		a.log.Warn("join-request media welcome failed; trying text-only DM", "user_chat_id", request.UserChatID, "user_id", request.From.ID, "err", sendErr)
+		if _, textErr := a.tg.SendMessage(request.UserChatID, message, keyboard); textErr != nil {
+			a.log.Warn("could not send join-request welcome", "user_chat_id", request.UserChatID, "user_id", request.From.ID, "err", textErr)
+		}
 	}
 }
 
