@@ -135,7 +135,16 @@ func (a *App) handleWelcomeNewMembers(m *telegram.Message) {
  if m==nil || a.db==nil { return }
  ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second); cfg,err:=a.db.GetGroupWelcome(ctx,m.Chat.ID); cancel()
  if err!=nil || cfg==nil { return }
- for _,u:=range m.NewChatMembers { if u.IsBot { continue }; name:=strings.TrimSpace(u.FirstName+" "+u.LastName); if name=="" { name="there" }; text:=strings.ReplaceAll(cfg.Text,"{name}",htmlEscape(name)); text=strings.ReplaceAll(text,"{id}",fmt.Sprint(u.ID)); a.sendWelcomeConfig(m.Chat.ID,store.GroupWelcome{Text:text,PhotoFileID:cfg.PhotoFileID,VideoFileID:cfg.VideoFileID,Buttons:cfg.Buttons}) }
+ for _,u:=range m.NewChatMembers {
+  if u.IsBot { continue }
+  name:=strings.TrimSpace(u.FirstName+" "+u.LastName)
+  if name=="" { name="there" }
+  welcomeText:=strings.TrimSpace(cfg.Text)
+  if welcomeText=="" { welcomeText="💜 Welcome, {name}!" }
+  text:=strings.ReplaceAll(welcomeText,"{name}",htmlEscape(name))
+  text=strings.ReplaceAll(text,"{id}",fmt.Sprint(u.ID))
+  a.sendWelcomeConfig(m.Chat.ID,store.GroupWelcome{Text:text,PhotoFileID:cfg.PhotoFileID,VideoFileID:cfg.VideoFileID,Buttons:cfg.Buttons})
+ }
 }
 func (a *App) cmdRemoveWelcome(m *telegram.Message) {
  if m==nil || m.From==nil || (m.Chat.Type!="group" && m.Chat.Type!="supergroup") { return }
