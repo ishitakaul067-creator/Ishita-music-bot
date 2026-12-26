@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"math/rand"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -386,6 +387,19 @@ func playerKeyboard(totalDurationSeconds float64) telegram.InlineKeyboard {
 // playerKeyboardAt is the same keyboard with the progress bar advanced to
 // elapsed, so the first render and every later redraw share one layout.
 func playerKeyboardAt(elapsed, total float64) telegram.InlineKeyboard {
+	return playerKeyboardFor("", elapsed, total, false)
+}
+
+// playerKeyboardFor adds premium-style discovery and autoplay controls while
+// keeping all existing playback callbacks intact.
+func playerKeyboardFor(title string, elapsed, total float64, autoplay bool) telegram.InlineKeyboard {
+	lyricsURL := "https://genius.com/search?q=" + url.QueryEscape(title)
+	autoplayLabel := "🔁 Autoplay: OFF"
+	autoplayStyle := telegram.StylePrimary
+	if autoplay {
+		autoplayLabel = "🔁 Autoplay: ON"
+		autoplayStyle = telegram.StyleSuccess
+	}
 	return telegram.InlineKeyboard{
 		{
 			{Text: "▷", CallbackData: "pause"},
@@ -394,6 +408,10 @@ func playerKeyboardAt(elapsed, total float64) telegram.InlineKeyboard {
 			{Text: "▢", CallbackData: "stop", Style: telegram.StyleDanger},
 		},
 		{{Text: progressBarStyled(elapsed, total), CallbackData: "progress"}},
+		{
+			{Text: "🎤 Lyrics", URL: lyricsURL},
+			{Text: autoplayLabel, CallbackData: "autoplay_toggle", Style: autoplayStyle},
+		},
 		{{Text: "✨ ᴀᴅᴅ тσ ρℓαυℓιѕт ✨", CallbackData: "add_to_playlist", Style: telegram.StyleSuccess}},
 	}
 }
