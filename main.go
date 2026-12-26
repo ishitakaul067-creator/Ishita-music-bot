@@ -255,6 +255,7 @@ func main() {
 	// the webhook server starts accepting updates immediately — Telegram
 	// retries on a closed port and a slow boot would pile up a backlog.
 	go app.restoreQueues()
+	go app.deliverRestartNotice()
 
 	log.Info("ishita-music-bot starting", "port", port)
 	if err := http.ListenAndServe(":"+port, nil); err != nil {
