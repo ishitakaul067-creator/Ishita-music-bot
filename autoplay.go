@@ -1,5 +1,12 @@
 package main
 
+import (
+	"strings"
+	"fmt"
+
+	"github.com/ishitakaul07-exe/Ishita-music/internal/queue"
+)
+
 // autoplayEnabled reports whether a chat has opted into related-track autoplay.
 func (a *App) autoplayEnabled(chatID int64) bool {
 	a.autoplayMu.RLock()
@@ -16,4 +23,90 @@ func (a *App) toggleAutoplay(chatID int64) bool {
 	}
 	a.autoplay[chatID] = !a.autoplay[chatID]
 	return a.autoplay[chatID]
+}
+
+func normalizeAutoplayTitle(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	value = strings.NewReplacer("’", "'", "“", "", "”", "", "(", "", ")", "", "[", "", "]", "").Replace(value)
+	return strings.Join(strings.Fields(value), " ")
+}
+
+func autoplayArtistHint(title string) string {
+	parts := strings.Split(title, " - ")
+	if len(parts) < 2 {
+		return ""
+	}
+	artist := strings.TrimSpace(parts[len(parts)-1])
+	if len(artist) < 2 {
+		return ""
+	}
+	return strings.ToLower(artist)
+}
+
+// nextJapanChartSong selects an unplayed entry from the Japan Top Songs
+// chart. It prefers another entry by the same artist when the title exposes
+// one, then follows the chart ranking. It never falls back to random search.
+func (a *App) nextJapanChartSong(chatID int64, finished queue.Song) (queue.Song, error) {
+	chart, err := a.yt.JapanChartSongs()
+	if err != nil {
+		return queue.Song{}, err
+	}
+	a.autoplayMu.RLock()
+	recent := append([]string(nil), a.autoplayRecent[chatID]...)
+	a.autoplayMu.RUnlock()
+
+	used := make(map[string]bool, len(recent)+8)
+	used[finished.URL] = true
+	for _, url := range recent {
+		used[url] = true
+	}
+	for _, song := range a.queue.List(chatID) {
+		used[song.URL] = true
+	}
+
+	start := 0
+	currentTitle := normalizeAutoplayTitle(finished.Title)
+	for i, entry := range chart {
+		candidateTitle := normalizeAutoplayTitle(entry.Title)
+		if candidateTitle == currentTitle || (len(currentTitle) > 8 && strings.Contains(candidateTitle, currentTitle)) {
+			start = (i + 1) % len(chart)
+			break
+		}
+	}
+	ordered := make([]int, 0, len(chart))
+	for offset := 0; offset < len(chart); offset++ {
+		ordered = append(ordered, (start+offset)%len(chart))
+	}
+	artist := autoplayArtistHint(finished.Title)
+	if artist != "" {
+		for _, index := range ordered {
+			entry := chart[index]
+			if entry.URL != "" && !used[entry.URL] && strings.Contains(strings.ToLower(entry.Title), artist) {
+				return queue.Song{Title: entry.Title, URL: entry.URL, Duration: entry.Duration, Thumbnail: entry.Thumbnail,
+					Query: "Japan Top Songs autoplay", RequesterID: finished.RequesterID, RequesterName: finished.RequesterName}, nil
+			}
+		}
+	}
+	for _, index := range ordered {
+		entry := chart[index]
+		if entry.URL == "" || used[entry.URL] || normalizeAutoplayTitle(entry.Title) == currentTitle {
+			continue
+		}
+		return queue.Song{Title: entry.Title, URL: entry.URL, Duration: entry.Duration, Thumbnail: entry.Thumbnail,
+			Query: "Japan Top Songs autoplay", RequesterID: finished.RequesterID, RequesterName: finished.RequesterName}, nil
+	}
+	return queue.Song{}, fmt.Errorf("no unused Japan chart tracks remain")
+}
+
+func (a *App) rememberAutoplaySong(chatID int64, song queue.Song) {
+	a.autoplayMu.Lock()
+	defer a.autoplayMu.Unlock()
+	if a.autoplayRecent == nil {
+		a.autoplayRecent = make(map[int64][]string)
+	}
+	history := append(a.autoplayRecent[chatID], song.URL)
+	if len(history) > 20 {
+		history = history[len(history)-20:]
+	}
+	a.autoplayRecent[chatID] = history
 }
