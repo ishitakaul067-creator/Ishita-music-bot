@@ -246,15 +246,16 @@ func parseMuteDuration(raw string) (time.Duration, error) {
 
 func formatMuteDuration(d time.Duration) string {
 	seconds := int64(d / time.Second)
-	units := []struct { size int64; name string }{{365*86400,"year"},{30*86400,"month"},{7*86400,"week"},{86400,"day"},{3600,"hour"},{60,"minute"},{1,"second"}}
+	units := []struct {
+		size int64
+		name string
+	}{{365 * 86400, "y"}, {30 * 86400, "M"}, {7 * 86400, "w"}, {86400, "d"}, {3600, "h"}, {60, "m"}, {1, "s"}}
 	parts := make([]string, 0, 3)
 	for _, unit := range units {
 		if seconds >= unit.size {
 			n := seconds / unit.size
 			seconds %= unit.size
-			name := unit.name
-			if n != 1 { name += "s" }
-			parts = append(parts, fmt.Sprintf("%d %s", n, name))
+			parts = append(parts, fmt.Sprintf("%d%s", n, unit.name))
 		}
 	}
 	return strings.Join(parts, " ")
@@ -296,11 +297,11 @@ func (a *App) cmdTmute(m *telegram.Message, args string) {
 		return
 	}
 	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "TMUTE")
+	reply := fmt.Sprintf("User is muted for %s.", formatMuteDuration(duration))
 	if duration > 366*24*time.Hour {
-		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted indefinitely (requested duration: %s). Use /unmute to restore access.", mentionHTML(targetID), formatMuteDuration(duration)), nil)
-	} else {
-		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted for %s.", mentionHTML(targetID), formatMuteDuration(duration)), nil)
+		reply = fmt.Sprintf("User is muted indefinitely (requested duration: %s).", formatMuteDuration(duration))
 	}
+	_, _ = a.tg.SendReplyMessagePlain(m.Chat.ID, m.MessageID, reply)
 }
 
 // cmdGroups lists groups known to the bot.
