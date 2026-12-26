@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
+	"log/slog"\n\t"net/url"
 	"net/http"
 	"os"
 	"os/signal"
@@ -630,6 +630,15 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 		}
 	case cq.Data == "add_to_playlist":
 		a.cbAddToPlaylist(cq)
+	case cq.Data == "lyrics":
+		song, ok := a.queue.Current(chatID)
+		if !ok {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "No song is playing right now.")
+			return
+		}
+		lyricsURL := "https://genius.com/search?q=" + url.QueryEscape(song.Title)
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "Opening lyrics search…")
+		_, _ = a.tg.SendMessage(chatID, "🎤 Lyrics search for <b>"+htmlEscape(song.Title)+"</b>:\n"+lyricsURL, nil)
 	case cq.Data == "autoplay_toggle":
 		if !a.requireControlAdminCallback(cq) {
 			return
