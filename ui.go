@@ -23,8 +23,8 @@ const maxTitleLen = 20
 // addToGroupURL is filled in at startup from the bot's own username.
 var (
 communityURL    = getenv("COMMUNITY_URL", "https://t.me/+wWxUGQf_JFViMWU9")
-supportURL      = getenv("SUPPORT_URL", "https://t.me/bacchiholic")
-supportUsername = getenv("SUPPORT_USERNAME", "https://t.me/bacchiholic")
+supportURL      = getenv("SUPPORT_URL", "https://t.me/mummyyholicc")
+supportUsername = getenv("SUPPORT_USERNAME", "https://t.me/mummyyholicc")
 githubURL       = getenv("GITHUB_URL", "https://github.com/ishitakaul07-exe/Ishita-music")
 updatesURL      = getenv("UPDATES_URL", "https://t.me/+kxJesA4s3CViOTll")
 addToGroupURL   = ""
