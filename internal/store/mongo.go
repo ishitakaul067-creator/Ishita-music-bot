@@ -40,6 +40,7 @@ type Store struct {
 	joinRequests      *mongo.Collection
 	chatSafety        *mongo.Collection
 	auditLogs         *mongo.Collection
+	welcomes          *mongo.Collection
 }
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -71,6 +72,7 @@ func Connect(uri string) (*Store, error) {
 		joinRequests:      db.Collection("join_requests"),
 		chatSafety:        db.Collection("chat_safety_settings"),
 		auditLogs:         db.Collection("audit_logs"),
+		welcomes:          db.Collection("group_welcomes"),
 		sayMessages:       db.Collection("say_messages"),
 	}, nil
 }
