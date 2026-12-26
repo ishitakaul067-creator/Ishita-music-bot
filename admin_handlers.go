@@ -204,29 +204,52 @@ func (a *App) cmdTmute(m *telegram.Message, args string) {
 	if !a.requireGroupAdmin(m) {
 		return
 	}
-	parts := strings.Fields(args)
-	if len(parts) < 2 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: /tmute <user> <minutes>\nExample: /tmute @john 15", nil)
+
+	// A duration is optional. If omitted, use a short 10-minute mute so
+	// admins can simply reply with /tmute or tag a user with /tmute @user.
+	const defaultMinutes = 10
+	minutes := defaultMinutes
+	parts := strings.Fields(strings.TrimSpace(args))
+	targetArgs := strings.TrimSpace(args)
+
+	// When the command is a reply, its target is already unambiguous; a
+	// single numeric argument is therefore interpreted as the duration.
+	// Without a reply, the last numeric argument is the duration and the
+	// preceding text identifies the target.
+	if len(parts) > 0 {
+		if n, err := strconv.Atoi(parts[len(parts)-1]); err == nil {
+			minutes = n
+			if m.ReplyToMessage == nil {
+				targetArgs = strings.TrimSpace(strings.Join(parts[:len(parts)-1], " "))
+			} else {
+				targetArgs = ""
+			}
+		}
+	}
+
+	if minutes < 1 || minutes > 10080 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⏱ Choose a mute duration from 1 to 10080 minutes (7 days).", nil)
 		return
 	}
-	minutes, err := strconv.Atoi(parts[len(parts)-1])
-	if err != nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⏱ That's not a number of minutes. Try <code>/tmute @user 10</code>.", nil)
-		return
-	}
-	targetID, errMsg := admin.ExtractTargetUser(a.tg, m, args)
+
+	targetID, errMsg := admin.ExtractTargetUser(a.tg, m, targetArgs)
 	if errMsg != "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, errMsg, nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, errMsg+"\nUsage: /tmute @username [minutes], /tmute user_id [minutes], or reply with /tmute [minutes]. Default: 10 minutes.", nil)
 		return
 	}
+	if targetID <= 0 {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ That user ID doesn't look valid.", nil)
+		return
+	}
+
 	until := time.Now().Add(time.Duration(minutes) * time.Minute).Unix()
 	if err := a.tg.RestrictChatMember(m.Chat.ID, targetID, mutedPermissions(), until); err != nil {
-		a.log.Warn("mute failed", "chat_id", m.Chat.ID, "target", targetID, "err", err)
+		a.log.Warn("temporary mute failed", "chat_id", m.Chat.ID, "target", targetID, "err", err)
 		_, _ = a.tg.SendMessage(m.Chat.ID, "❌ "+htmlEscape(controlError(err.Error())), nil)
 		return
 	}
 	a.recordAudit(m.From.ID, targetID, m.Chat.ID, "TMUTE")
-	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted for %d minutes. See you then.", mentionHTML(targetID), minutes), nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("⏱ %s is muted for %d minutes.", mentionHTML(targetID), minutes), nil)
 }
 
 // cmdGroups lists groups known to the bot.
