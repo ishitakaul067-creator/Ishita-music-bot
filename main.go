@@ -345,15 +345,13 @@ func (a *App) processUpdate(u telegram.Update) {
 	case u.Message != nil:
 		a.clones.remember(u.Message.Chat.ID, a)
 
-		// Do not make a user's command wait for analytics/registration writes
-		// or owner notifications. These are independent side effects; run them
-		// after dispatch so /start, /id and other replies can begin immediately.
-		if !a.isClone {
-			msg := u.Message
+		// Save every human sender seen by the main bot or any clone. This
+		// keeps /users accurate for private chats and group activity alike.
+		// Run persistence in the background so commands remain responsive.
+		msg := u.Message
+		if msg.From != nil && !msg.From.IsBot {
 			go func() {
-				a.notifyOwner(msg)
-
-				if a.db != nil && msg.Chat.Type == "private" && msg.From != nil {
+				if a.db != nil {
 					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 					err := a.db.SaveKnownUser(
 						ctx, msg.From.ID, msg.Chat.ID,
@@ -364,8 +362,10 @@ func (a *App) processUpdate(u telegram.Update) {
 						a.log.Debug("SaveKnownUser failed", "user_id", msg.From.ID, "err", err)
 					}
 				}
-
-				a.registerBroadcastChat(msg.Chat)
+				if !a.isClone {
+					a.notifyOwner(msg)
+					a.registerBroadcastChat(msg.Chat)
+				}
 			}()
 		}
 
