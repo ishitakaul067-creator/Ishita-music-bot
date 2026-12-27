@@ -11,7 +11,7 @@ import (
 // /abroadcast sends a text or a replied-to message only to registered bot admins.
 func (a *App) cmdAdminBroadcast(m *telegram.Message, args string) {
     if m == nil || m.From == nil || !a.isBotAdmin(m.From.ID) {
-        if m != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Bot admins only.", nil) }
+        if m != nil { _, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This command is unavailable.", nil) }
         return
     }
     if a.isClone {
@@ -33,7 +33,7 @@ func (a *App) cmdAdminBroadcast(m *telegram.Message, args string) {
     }
     if text == "" && copyMessageID == 0 {
         _, _ = a.tg.SendMessage(m.Chat.ID,
-            "📨 Usage: <code>/abroadcast your message</code> or reply to any message with <code>/abroadcast</code>.\n\nOnly the main owner and registered bot admins receive it.",
+            "📨 Usage: <code>/abroadcast your message</code> or reply to any message with <code>/abroadcast</code>.\n\nThis command sends a private notice.",
             nil)
         return
     }
