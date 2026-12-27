@@ -139,7 +139,9 @@ func amCommandsAdminPanel() string {
 
 func amCommandsOwnerPanel() string {
 	return "<b><i>👑 MAIN OWNER · PRIVATE COMMANDS</i></b>\n\n"+
-		"👑 <b>Owner & Admin Management</b>\n"+
+		"👑 <b>Owner & Admin Management</b>\n"+		"📢 <b>Admin Notifications</b>\n"+
+		"<code>/adminnotify [message]</code> — DM all registered admins\n\n"+
+
 		"<code>/admin</code> · <code>/addadmin</code> · <code>/editadmin</code>\n"+
 		"<code>/removeadmin</code> · <code>/admins</code> · <code>/setamcmd</code>\n\n"+
 		"🔐 <b>Owner Access</b>\n"+
