@@ -204,9 +204,12 @@ func (a *App) cbRemoveFromPlaylist(cq *telegram.CallbackQuery) {
 	a.sendPlaylistPage(cq.Message.Chat.ID, 0, cq.From.ID)
 }
  func (a *App) cbPlayPlaylist(cq *telegram.CallbackQuery) {
-	if a.db == nil || cq.Message == nil {
+	if a.db == nil || cq.Message == nil || cq.From == nil {
 		return
 	}
+	// A playlist can take longer than Telegram's callback spinner window to
+	// load and start. Acknowledge the tap immediately; playback runs below.
+	_ = a.tg.AnswerCallbackQuery(cq.ID, "Loading your playlist…")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	entries, err := a.db.ListPlaylist(ctx, cq.From.ID)
@@ -239,9 +242,9 @@ func (a *App) cbRemoveFromPlaylist(cq *telegram.CallbackQuery) {
 			firstPosition = position
 		}
 
-		if position > 1 {
-			a.precache.Warm(song.URL)
-		}
+		// Do not warm every playlist entry at once. Those background
+		// downloads compete with the first song for yt-dlp's limited
+		// download slots and can leave the playlist stuck on its loading card.
 	}
 
 	if firstPosition == 1 {
@@ -250,7 +253,7 @@ func (a *App) cbRemoveFromPlaylist(cq *telegram.CallbackQuery) {
 			fmt.Sprintf("▶️ Starting your playlist (%d songs)...", len(entries)),
 			nil,
 		)
-		a.startPlayback(chatID, processing, firstSong)
+		go a.startPlayback(chatID, processing, firstSong)
 		return
 	}
 
