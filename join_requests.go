@@ -26,10 +26,14 @@ func newJoinRequestToken() (string, error) {
 }
 
 func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
-	if request == nil || request.From.ID == 0 || request.UserChatID == 0 {
+	if request == nil || request.From.ID == 0 {
 		return
 	}
 	a.notifyOwnerJoinRequest(request)
+	if request.UserChatID == 0 {
+		a.log.Warn("join request has no private chat window for welcome DM", "user_id", request.From.ID, "chat_id", request.Chat.ID)
+		return
+	}
 
 	name := strings.TrimSpace(strings.Join([]string{request.From.FirstName, request.From.LastName}, " "))
 	if name == "" {
