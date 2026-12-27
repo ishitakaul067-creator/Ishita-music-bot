@@ -49,7 +49,7 @@ func (a *App) cmdHitMusic(m *telegram.Message, args string) {
 	}
 	if strings.EqualFold(strings.TrimSpace(args), "off") {
 		a.setHitMusicMode(m.Chat.ID, false)
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⏹ <b>Hit Music mode OFF.</b> The current song can finish; no new hit will start.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⏹ <b>Famplay mode OFF.</b> The current song can finish; no new hit will start.", nil)
 		return
 	}
 	if strings.TrimSpace(args) != "" {
@@ -57,63 +57,60 @@ func (a *App) cmdHitMusic(m *telegram.Message, args string) {
 		return
 	}
 	if a.hitMusicOn(m.Chat.ID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🎶 <b>Hit Music is already ON.</b> Use <code>/famplay off</code> to stop the radio mode.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🎶 <b>Famplay is already ON.</b> Use <code>/famplay off</code> to stop the radio mode.", nil)
 		return
 	}
 	a.setHitMusicMode(m.Chat.ID, true)
-	_, _ = a.tg.SendMessage(m.Chat.ID, "🔥 <b>Viral + Trending Mix ON</b>\nFinding fresh Hindi and English hits…", nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, "🔥 <b>Global Viral Mix ON</b>\nFinding famous anime, Reels and YouTube songs…", nil)
 	a.startHitMusicTrack(m.Chat.ID, m.From.ID, m.From.FirstName)
 }
 
-// Searches current viral/reels-style and new-release queries concurrently,
-// then alternates Hindi and English while avoiding recently played URLs.
+// Searches anime, Instagram/Reels-style viral audio and popular YouTube music concurrently,
+// mixing categories while avoiding recently played URLs.
 func (a *App) startHitMusicTrack(chatID, requesterID int64, requesterName string) {
 	if !a.hitMusicOn(chatID) {
 		return
 	}
 	processing, _ := a.tg.SendMessage(chatID, "🔥 Checking viral and trending hits…", nil)
 	go func() {
-		queries := []struct {
-			english bool
-			query string
-		}{
-			{false, "latest viral Instagram reels Hindi songs India trending"},
-			{true, "viral Instagram reels English songs trending this week"},
-			{false, "new Bollywood songs 2026 latest hits trending"},
-			{true, "new English pop songs 2026 viral trending hits"},
-			{false, "Hindi viral reels audio popular songs"},
-			{true, "global viral short video reels songs popular"},
+		queries := []string{
+			"famous anime opening songs popular anime themes",
+			"famous anime ending songs viral anime music",
+			"viral Instagram Reels songs trending audio worldwide",
+			"popular Instagram Reels edit audios songs",
+			"YouTube most popular music videos global hits",
+			"YouTube trending songs worldwide popular music",
+			"viral TikTok Shorts Reels songs worldwide",
+			"famous gaming anime edit songs popular",
 		}
 		type resultSet struct {
-			english bool
 			songs []ytapi.SearchResult
 			err error
 		}
 		results := make(chan resultSet, len(queries))
 		var wg sync.WaitGroup
-		for _, item := range queries {
-			item := item
+		for _, query := range queries {
+			query := query
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				found, err := a.yt.ResolveCandidates(item.query, 8)
-				results <- resultSet{english: item.english, songs: found, err: err}
+				found, err := a.yt.ResolveCandidates(query, 8)
+				results <- resultSet{songs: found, err: err}
 			}()
 		}
 		wg.Wait()
 		close(results)
 
-		var hindi, english []queue.Song
+		var pool []queue.Song
 		a.autoplayMu.RLock()
 		used := make(map[string]bool)
 		for _, u := range a.hitMusicRecent[chatID] {
 			used[u] = true
 		}
-		wantEnglish := a.hitMusicNextEnglish[chatID]
 		a.autoplayMu.RUnlock()
 		for set := range results {
 			if set.err != nil {
-				a.log.Warn("famplay search failed", "chat_id", chatID, "english", set.english, "err", set.err)
+				a.log.Warn("famplay search failed", "chat_id", chatID, "err", set.err)
 				continue
 			}
 			for _, found := range set.songs {
@@ -122,20 +119,13 @@ func (a *App) startHitMusicTrack(chatID, requesterID int64, requesterName string
 				}
 				song := queue.Song{
 					Title: found.Title, URL: found.URL, Duration: found.Duration,
-					Thumbnail: found.Thumbnail, Query: "Hindi + English Hit Music",
+					Thumbnail: found.Thumbnail, Query: "Anime + Viral Reels + YouTube Trending Mix",
 					RequesterID: requesterID, RequesterName: requesterName,
 				}
-				if set.english {
-					english = append(english, song)
-				} else {
-					hindi = append(hindi, song)
-				}
+				pool = append(pool, song)
 			}
 		}
-		pool := hindi
-		if wantEnglish {
-			pool = english
-		}
+
 		if len(pool) == 0 {
 			if wantEnglish {
 				pool = hindi
@@ -157,7 +147,6 @@ func (a *App) startHitMusicTrack(chatID, requesterID int64, requesterName string
 			return
 		}
 		a.autoplayMu.Lock()
-		a.hitMusicNextEnglish[chatID] = !wantEnglish
 		history := append(a.hitMusicRecent[chatID], song.URL)
 		if len(history) > 30 {
 			history = history[len(history)-30:]
