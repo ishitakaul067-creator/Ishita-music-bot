@@ -377,6 +377,11 @@ func (a *App) processUpdate(u telegram.Update) {
 			a.handleJoinRequest(u.ChatJoinRequest)
 		}
 
+	case u.MyChatMember != nil:
+		if !a.isClone {
+			a.handleBotGroupMembershipChange(u.MyChatMember)
+		}
+
 	case u.CallbackQuery != nil:
 		if u.CallbackQuery.Message != nil {
 			a.clones.remember(u.CallbackQuery.Message.Chat.ID, a)
@@ -762,6 +767,10 @@ func (a *App) handleCallback(cq *telegram.CallbackQuery) {
 	case cq.Data == "help_music":
 		a.cbHelpPage(cq, helpMusicText)
 	case cq.Data == "help_admin":
+		if cq.From == nil || !a.isMainOwner(cq.From.ID) {
+			_ = a.tg.AnswerCallbackQuery(cq.ID, "This section is unavailable.")
+			return
+		}
 		a.cbHelpPage(cq, helpAdminText)
 	case cq.Data == "help_playlist":
 		a.cbHelpPage(cq, helpPlaylistText)
