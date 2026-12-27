@@ -56,7 +56,7 @@ func containsAdultLink(text string, entities []telegram.MessageEntity) bool {
 		}
 	}
 	for _, candidate := range candidates {
-		candidate = strings.ToLower(strings.Trim(candidate, " \t\r\n<>[](){}\\"'.,!?;:"))
+		candidate = strings.ToLower(strings.Trim(candidate, " \t\r\n<>[](){}\\\"'.,!?;:"))
 		candidate = strings.TrimPrefix(candidate, "https://")
 		candidate = strings.TrimPrefix(candidate, "http://")
 		candidate = strings.TrimPrefix(candidate, "www.")
@@ -117,8 +117,6 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 		return false
 	}
 
-	// Resolve the sender's role only when a message actually matches. If
-	// Telegram cannot verify the role, fail open rather than penalize an admin.
 	member, memberErr := a.tg.GetChatMember(m.Chat.ID, m.From.ID)
 	if memberErr != nil || member == nil {
 		a.log.Warn("could not verify sender role for safety filter; skipping enforcement",
@@ -137,8 +135,6 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 
 	action := "SAFETY_FILTER_REMOVAL"
 	if abusive {
-		// Restrict the sender for one hour. This is temporary and does not ban
-		// or remove the person from the group.
 		perms := telegram.ChatPermissions{}
 		until := time.Now().Add(time.Hour).Unix()
 		if err := a.tg.RestrictChatMember(m.Chat.ID, m.From.ID, perms, until); err != nil {
