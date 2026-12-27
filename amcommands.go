@@ -67,29 +67,11 @@ func (a *App) cmdAMCommands(m *telegram.Message, args string) {
 		return
 	}
 	if m.Chat.Type != "private" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔐 Enter the owner access code in the bot's private chat.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔐 Enter the live Tokyo-time code in the bot's private chat.", nil)
 		return
 	}
-	if a.db == nil {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Owner-only access is unavailable without the database.", nil)
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	stored, err := a.db.GetAMCommandCodeHash(ctx)
-	if err != nil {
-		a.log.Warn("owner command code read failed", "err", err)
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Could not verify the access code.", nil)
-		return
-	}
-	if stored == "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔐 Owner-only code has not been set yet. Ask the main owner to use <code>/setamcmd NEW_CODE</code>.", nil)
-		return
-	}
-	digest := sha256.Sum256([]byte(strings.TrimSpace(args)))
-	candidate := hex.EncodeToString(digest[:])
-	if len(candidate) != len(stored) || subtle.ConstantTimeCompare([]byte(candidate), []byte(stored)) != 1 {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⛔ Incorrect access code.", nil)
+	if strings.TrimSpace(args) != tokyoOwnerAccessCode() {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⛔ Incorrect owner access code. Check the current time in Tokyo and try again.", nil)
 		return
 	}
 	a.amcmdMu.Lock()
@@ -97,6 +79,16 @@ func (a *App) cmdAMCommands(m *telegram.Message, args string) {
 	a.amcmdUnlocked[m.From.ID] = time.Now().Add(30 * time.Minute)
 	a.amcmdMu.Unlock()
 	_, _ = a.tg.SendMessage(m.Chat.ID, amCommandsOwnerPanel()+"\n\n⏳ <i>Owner-command access is active for 30 minutes.</i>", nil)
+}
+
+// tokyoOwnerAccessCode returns Tokyo's current hour and minute in 12-hour
+// format without an AM/PM suffix (for example, 01:53).
+func tokyoOwnerAccessCode() string {
+	loc, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		loc = time.FixedZone("JST", 9*60*60)
+	}
+	return time.Now().In(loc).Format("03:04")
 }
 
 func (a *App) hasAMCommandUnlock(userID int64) bool {
