@@ -56,10 +56,19 @@ func Connect(uri string) (*Store, error) {
 	}
 
 	db := client.Database(dbName())
+	playlists := db.Collection("playlists")
+
+	// Playlist commands are on the hot path. Index the user lookup and the
+	// duplicate-check fields so /playlist and Add to Playlist do not scan the
+	// entire collection as it grows. These indexes are non-unique to preserve
+	// any existing entries, including historical duplicates.
+	_, _ = playlists.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "chat_id", Value: 1}, {Key: "song_title", Value: 1}}},
+	})
 
 	return &Store{
 		client:            client,
-		playlists:         db.Collection("playlists"),
+		playlists:         playlists,
 		broadcastChats:    db.Collection("broadcast"),
 		broadcastState:    db.Collection("broadcast_state"),
 		broadcastMessages: db.Collection("broadcast_messages"),
