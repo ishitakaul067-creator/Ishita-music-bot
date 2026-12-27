@@ -63,7 +63,7 @@ func (a *App) cmdAMCommands(m *telegram.Message, args string) {
 		return
 	}
 	if strings.TrimSpace(args) == "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/amcommands 2511</code> — Admin Commands\nFor Owner-Only, enter the private code set by the main owner: <code>/amcommands YOUR_CODE</code>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/amcommands 2511</code> — Admin Commands\nFor Owner-Only, enter the current Tokyo time (HH:MM, 12-hour, no AM/PM) in private chat.", nil)
 		return
 	}
 	if m.Chat.Type != "private" {
