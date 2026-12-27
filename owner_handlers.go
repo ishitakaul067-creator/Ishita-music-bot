@@ -194,7 +194,8 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		"➖ <b>/removeadmin USER_ID</b> — Remove an admin\n"+
 		"👑 <b>/admins</b> — List owner and admins\n"+
 		"⚙️ <b>/editadmin USER_ID</b> — Edit admin permissions\n"+
-		"🚨 <b>/report</b> — Send a report to the main admin\n"+
+		"🚨 <b>/report</b> — Send a report to the main admin\n"+		"📢 <b>/adminnotify [message]</b> — Send an announcement to all registered admins\n"+
+
 		"🔄 <b>/reload</b> — Refresh commands, premium cache and webhook"+
 		"\n🛡️ <b>/audit [1-50]</b> — View recent admin and moderation actions", tokyoNow, a.ownerID)
 
