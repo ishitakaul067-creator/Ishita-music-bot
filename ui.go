@@ -296,8 +296,8 @@ const processingStatus = "<blockquote><b>✨ Hold on…</b>\n" +
 	"Your track is getting tuned, polished, and sent to the stage! 🥀\n" +
 	"💕 <i>Streaming will start in just a moment…</i></blockquote>"
 
-const processingStatusPremium = "<blockquote>✨ <b>ᴘʀᴇᴍɪᴜᴍ ᴅᴇᴛᴇᴄᴛᴇᴅ:</b> <b>ꜱᴘᴇᴇᴅ 𝟻x! 🚀</b>\n" +
-	"<i>ᴘʟᴇᴀꜱᴇ ᴡᴀɪᴛ ᴀ ꜰᴇᴡ ꜱᴇᴄᴏɴᴅꜱ…</i></blockquote>"
+const processingStatusPremium = "<blockquote>✨ <b>ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀ ᴅᴇᴛᴇᴄᴛᴇᴅ 💎</b>\n" +
+	"<i>ᴘʟᴀʏʙᴀᴄᴋ ɪs ʙᴇɪɴɢ ᴘʀᴇᴘᴀʀᴇᴅ…</i></blockquote>"
 
 // Shown when the last song finishes and the assistant leaves — otherwise
 // the bot just went silent, which reads as it having crashed.
