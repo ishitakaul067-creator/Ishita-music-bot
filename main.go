@@ -73,6 +73,9 @@ type App struct {
 	adminMu    sync.Mutex
 	adminCache map[string]adminVerdict
 
+	amcmdMu       sync.Mutex
+	amcmdUnlocked map[int64]time.Time
+
 	// pendingPlay holds the track a chat was trying to play when every
 	// assistant account turned out to be rate-limited, so the "I've added
 	// it" button can carry on from there instead of asking the user to
