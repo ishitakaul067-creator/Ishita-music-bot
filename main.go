@@ -537,7 +537,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdAutoplay(m)
 	case "/jautoplay":
 		a.cmdJAutoplay(m)
-	case "/hitmusic":
+	case "/famplay":
 		a.cmdHitMusic(m, args)
 	case "/skip", "/next":
 		if a.requireControlAdminCmd(m) {
@@ -1526,7 +1526,7 @@ func (a *App) sendOwnerOfflineReply(m *telegram.Message) {
 func isPublicCommand(cmd string) bool {
 	switch cmd {
 	case "/start",
-		"/play", "/autoplay", "/jautoplay", "/hitmusic",
+		"/play", "/autoplay", "/jautoplay", "/famplay",
 		"/skip", "/next",
 		"/stop", "/end",
 		"/pause",
