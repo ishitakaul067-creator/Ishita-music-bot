@@ -61,26 +61,28 @@ func (a *App) cmdHitMusic(m *telegram.Message, args string) {
 		return
 	}
 	a.setHitMusicMode(m.Chat.ID, true)
-	_, _ = a.tg.SendMessage(m.Chat.ID, "🎶 <b>Hindi + English Hit Music ON</b>\nFinding a popular song and starting playback…", nil)
+	_, _ = a.tg.SendMessage(m.Chat.ID, "🔥 <b>Viral + Trending Mix ON</b>\nFinding fresh Hindi and English hits…", nil)
 	a.startHitMusicTrack(m.Chat.ID, m.From.ID, m.From.FirstName)
 }
 
-// Searches Hindi and English hit lists concurrently, then alternates the
-// language while avoiding recently played URLs.
+// Searches current viral/reels-style and new-release queries concurrently,
+// then alternates Hindi and English while avoiding recently played URLs.
 func (a *App) startHitMusicTrack(chatID, requesterID int64, requesterName string) {
 	if !a.hitMusicOn(chatID) {
 		return
 	}
-	processing, _ := a.tg.SendMessage(chatID, "🔎 Finding a popular hit…", nil)
+	processing, _ := a.tg.SendMessage(chatID, "🔥 Checking viral and trending hits…", nil)
 	go func() {
 		queries := []struct {
 			english bool
 			query string
 		}{
-			{false, "Bollywood Hindi top hit songs popular"},
-			{true, "English top hits popular songs"},
-			{false, "Hindi trending Bollywood songs hits"},
-			{true, "global English pop hits chart"},
+			{false, "latest viral Instagram reels Hindi songs India trending"},
+			{true, "viral Instagram reels English songs trending this week"},
+			{false, "new Bollywood songs 2026 latest hits trending"},
+			{true, "new English pop songs 2026 viral trending hits"},
+			{false, "Hindi viral reels audio popular songs"},
+			{true, "global viral short video reels songs popular"},
 		}
 		type resultSet struct {
 			english bool
