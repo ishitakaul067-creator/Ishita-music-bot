@@ -118,7 +118,7 @@ func amCommandsAdminPanel() string {
 		"<code>/broadcast</code> · <code>/bstatus</code> · <code>/bcancel</code>\n"+
 		"<code>/pinall</code> · <code>/unpinall</code> · <code>/say</code> · <code>/dsay</code>\n\n"+
 		"🤖 <b>Assistant</b>\n<code>/assistant</code>\n\n"+
-		"ℹ️ <i>Commands still check their individual permissions and group-admin requirements.</i>\n"+
+		"ℹ️ <i>Commands still check their individual permissions and group-admin requirements.</i>\n"
 }
 
 func amCommandsOwnerPanel() string {
