@@ -41,19 +41,6 @@ func (a *App) cmdAdminNotify(m *telegram.Message, args string) {
 	message := "📢 <b>ᴀᴅᴍɪɴ ɴᴏᴛɪғɪᴄᴀᴛɪᴏɴ</b>\n\n" +
 		"<b>ʜᴇʟʟᴏ ᴀᴅᴍɪɴ!</b> 💜\n\n" +
 		"You have an important update from <b>Ishita Music Bot</b>."
-	message += "\\n\\n🗂️ <b>Admin Command Directory</b>\\n" +
-		"<i>Open the admin panel with:</i> <code>/amcommands 2511</code>\\n\\n" +
-		"🎵 <b>Group / Music</b>\\n<code>/play</code> · <code>/skip</code> · <code>/next</code> · <code>/stop</code> · <code>/end</code>\\n<code>/pause</code> · <code>/resume</code> · <code>/queue</code> · <code>/clear</code> · <code>/autoplay</code> · <code>/jautoplay</code> · <code>/playlist</code>\\n\\n" +
-		"🛡️ <b>Moderation</b>\\n<code>/ban</code> · <code>/unban</code> · <code>/kick</code> · <code>/mute</code> · <code>/unmute</code> · <code>/tmute</code>\\n\\n" +
-		"👋 <b>Group Setup</b>\\n<code>/setwelcome</code> · <code>/removewelcome</code> · <code>/banner</code> · <code>/bannerlist</code> · <code>/removebanner</code> · <code>/nsfw</code>\\n\\n" +
-		"📢 <b>Broadcast</b>\\n<code>/broadcast</code> · <code>/abroadcast</code> · <code>/bstatus</code> · <code>/bcancel</code> · <code>/pinbroadcast</code> · <code>/pinall</code> · <code>/unpinall</code> · <code>/pinstatus</code> · <code>/pinbcancel</code>\\n\\n" +
-		"💬 <b>Messaging</b>\\n<code>/say</code> · <code>/dsay</code> · <code>/dbroadcast</code>\\n\\n" +
-		"📊 <b>Statistics & Audit</b>\\n<code>/groups</code> · <code>/users</code> · <code>/stats</code> · <code>/audit</code> · <code>/id</code> · <code>/info</code>\\n\\n" +
-		"💎 <b>Premium</b>\\n<code>/prime</code> · <code>/unprime</code> · <code>/checkprime</code> · <code>/primelist</code>\\n\\n" +
-		"🤖 <b>Clone Management</b>\\n<code>/clone</code> · <code>/unclone</code> · <code>/clones</code> · <code>/bottoken</code> · <code>/resetclones</code>\\n\\n" +
-		"🎧 <b>Playback Status</b>\\n<code>/live</code> · <code>/assistant</code>\\n\\n" +
-		"⚙️ <b>Bot Availability</b>\\n<code>/off</code> · <code>/on</code> · <code>/maintenance</code>\\n" +
-		"<i>All commands remain subject to assigned permissions and group-admin requirements.</i>";
 	if note != "" {
 		message += "\n\n📝 <b>Owner's message:</b>\n" + htmlEscape(note)
 	}
