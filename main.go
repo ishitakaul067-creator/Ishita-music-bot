@@ -431,9 +431,14 @@ func (a *App) handleMessage(m *telegram.Message) {
 	args := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
 
 	// Owners and anyone holding the "maintenance" permission keep working
-	// while the bot is in maintenance or switched off.
+	// while the bot is in maintenance or switched off. Do not query MongoDB
+	// for every ordinary command: the permission is relevant only while the
+	// bot is actually in maintenance/offline mode.
 	isOwner := m.From != nil && a.isMainOwner(m.From.ID)
-	canBypass := isOwner || (m.From != nil && a.hasOwnerPermission(m.From.ID, "maintenance"))
+	canBypass := isOwner
+	if !canBypass && (a.maintenance.Load() || a.offline.Load()) && m.From != nil {
+		canBypass = a.hasOwnerPermission(m.From.ID, "maintenance")
+	}
 
 	if !canBypass && isPublicCommand(cmd) && !(cmd == "/start" && strings.HasPrefix(args, "jr_")) {
 		if a.maintenance.Load() {
