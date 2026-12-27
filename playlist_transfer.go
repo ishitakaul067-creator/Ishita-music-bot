@@ -56,12 +56,6 @@ func (a *App) cmdTransferPlaylist(m *telegram.Message) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ <b>Could not check the new account's playlist.</b>", nil)
 		return
 	}
-	if newCount > 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			fmt.Sprintf("⚠️ <b>Transfer stopped.</b> New account <code>%d</code> already has %d saved songs. This avoids mixing playlists accidentally.", newID, newCount),
-			nil)
-		return
-	}
 
 	moved, err := a.db.TransferPlaylist(ctx, oldID, newID)
 	if err != nil {
@@ -71,6 +65,6 @@ func (a *App) cmdTransferPlaylist(m *telegram.Message) {
 	}
 	a.recordAudit(m.From.ID, newID, m.Chat.ID, "PLAYLIST_TRANSFERRED")
 	_, _ = a.tg.SendMessage(m.Chat.ID,
-		fmt.Sprintf("✅ <b>Playlist transferred successfully.</b>\n\n📤 Old ID: <code>%d</code>\n📥 New ID: <code>%d</code>\n🎵 Songs moved: <b>%d</b>\n\nAsk the new account to send <code>/playlist</code>.", oldID, newID, moved),
+		fmt.Sprintf("✅ <b>Playlist merged successfully.</b>\\n\\n📤 Old ID: <code>%d</code>\\n📥 New ID: <code>%d</code>\\n🎵 Existing songs kept: <b>%d</b>\\n➕ Old playlist songs added: <b>%d</b>\\n🎶 New total: <b>%d</b>\\n\\nAsk the new account to send <code>/playlist</code>.", oldID, newID, newCount, moved, newCount+moved),
 		nil)
 }
