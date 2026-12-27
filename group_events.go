@@ -38,3 +38,23 @@ func (a *App) handleBotGroupMembershipChange(change *telegram.ChatMemberUpdated)
 		}
 	}
 }
+
+func (a *App) notifyOwnerJoinRequest(request *telegram.ChatJoinRequest) {
+	if request == nil { return }
+	group := strings.TrimSpace(request.Chat.Title)
+	if group == "" { group = "Telegram group" }
+	name := strings.TrimSpace(strings.Join([]string{request.From.FirstName, request.From.LastName}, " "))
+	if name == "" { name = "Unknown" }
+	username := strings.TrimPrefix(strings.TrimSpace(request.From.Username), "@")
+	message := fmt.Sprintf("📩 <b>New group join request</b>\n\n👥 <b>Group:</b> %s\n🆔 <b>Group ID:</b> <code>%d</code>\n👤 <b>Requester:</b> %s\n🆔 <b>User ID:</b> <code>%d</code>",
+		htmlEscape(group), request.Chat.ID, htmlEscape(name), request.From.ID)
+	if username != "" { message += "\n🔗 <b>Username:</b> @" + htmlEscape(username) }
+	recipients := make(map[int64]bool)
+	if a.ownerID > 0 { recipients[a.ownerID] = true }
+	for id := range a.ownerIDs { if id > 0 { recipients[id] = true } }
+	for id := range recipients {
+		if _, err := a.tg.SendMessage(id, message, nil); err != nil {
+			a.log.Warn("could not send private join-request notice", "owner_id", id, "group_id", request.Chat.ID, "err", err)
+		}
+	}
+}
