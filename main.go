@@ -547,6 +547,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdHelp(m.Chat.ID)
 	case "/playlist":
 		a.cmdPlaylist(m)
+	case "/transferplaylist":
+		a.cmdTransferPlaylist(m)
 	case "/ban":
 		a.cmdBan(m, args)
 	case "/unban":
