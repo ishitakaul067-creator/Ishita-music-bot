@@ -464,10 +464,6 @@ func (a *App) handleMessage(m *telegram.Message) {
 		}
 	}
 
-	// A changing minute-by-minute Tokyo time key opens the owner panel only in the main owner's private chat.
-	if a.handleTokyoTimeKey(m, cmd) {
-		return
-	}
 
 	// Keep owner-only commands available on the main bot only.
 	if a.isClone {
@@ -637,6 +633,10 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdRemoveOwner(m)
 	case "/admins":
 		a.cmdOwners(m)
+	case "/amcommands":
+		a.cmdAMCommands(m, args)
+	case "/setamcmd":
+		a.cmdSetAMCommandCode(m, args)
 	}
 
 }
