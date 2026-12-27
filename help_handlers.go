@@ -14,10 +14,9 @@ func helpMenuKeyboard() telegram.InlineKeyboard {
 	return telegram.InlineKeyboard{
 		{
 			{Text: "🎵 Music Controls", CallbackData: "help_music", Style: telegram.StylePrimary},
-			{Text: "🛡️ Admin Tools", CallbackData: "help_admin", Style: telegram.StylePrimary},
+			{Text: "✨ Playlist", CallbackData: "help_playlist", Style: telegram.StylePrimary},
 		},
 		{
-			{Text: "✨ Playlist", CallbackData: "help_playlist", Style: telegram.StylePrimary},
 			{Text: "🔍 Utility", CallbackData: "help_util", Style: telegram.StylePrimary},
 		},
 		{
