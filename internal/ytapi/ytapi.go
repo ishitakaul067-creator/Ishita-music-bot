@@ -61,6 +61,25 @@ type SearchResult struct {
 	Thumbnail string
 }
 
+// ResolveCandidates returns several search results for autoplay to choose
+// from, avoiding repeated selection of the currently playing track.
+func (c *Client) ResolveCandidates(query string, limit int) ([]SearchResult, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+	defer cancel()
+	infos, err := c.dl.SearchMany(ctx, query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("ytapi: %s", ytdlp.Strip(err))
+	}
+	out := make([]SearchResult, 0, len(infos))
+	for _, info := range infos {
+		out = append(out, SearchResult{
+			Title: info.Title, URL: info.URL,
+			Duration: isoDuration(info.Seconds), Thumbnail: info.Thumbnail,
+		})
+	}
+	return out, nil
+}
+
 // Resolve looks query up and returns its metadata. A link goes through the
 // same call as a name, so the player card gets a real title and length
 // instead of showing the raw link with no progress bar.
