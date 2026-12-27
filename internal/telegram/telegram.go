@@ -569,6 +569,13 @@ func (c *Client) GetChatByUsername(username string) (*Chat, error) {
 }
 
 // GetChat fetches a chat using its Telegram chat ID.
+// GetChatMemberCount returns the current number of members in a group.
+func (c *Client) GetChatMemberCount(chatID int64) (int, error) {
+ var out int
+ err := c.call("getChatMemberCount", map[string]any{"chat_id": chatID}, &out)
+ return out, err
+}
+
 func (c *Client) GetChat(chatID int64) (*Chat, error) {
 	var out Chat
 	err := c.call("getChat", map[string]any{
