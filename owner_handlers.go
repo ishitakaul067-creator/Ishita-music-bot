@@ -155,6 +155,27 @@ func ownerPermissionSummary(p store.OwnerPermissions) string {
 }
 
 // /owner
+// handleTokyoTimeKey accepts only the main owner's current Tokyo-time key in a private chat.
+func (a *App) handleTokyoTimeKey(m *telegram.Message, cmd string) bool {
+	if len(cmd) != 6 || cmd[0] != '/' || cmd[3] != '.' ||
+		cmd[1] < '0' || cmd[1] > '9' || cmd[2] < '0' || cmd[2] > '9' ||
+		cmd[4] < '0' || cmd[4] > '9' || cmd[5] < '0' || cmd[5] > '9' {
+		return false
+	}
+	// Consume time-shaped commands so they never act as ordinary group commands.
+	if m == nil || m.From == nil || m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
+		return true
+	}
+	jst := time.FixedZone("JST", 9*60*60)
+	if cmd != "/"+time.Now().In(jst).Format("15.04") {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⏱️ <b>Time key expired.</b> Use the current Tokyo time.", nil)
+		return true
+	}
+	a.cmdOwner(m)
+	return true
+}
+
+// /owner
 func (a *App) cmdOwner(m *telegram.Message) {
 	if m == nil || m.From == nil {
 		return
@@ -163,7 +184,9 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		return
 	}
 
-	text := fmt.Sprintf("<b><i>👑 Admin Panel</i></b>\n\n"+
+	jst := time.FixedZone("JST", 9*60*60)
+	tokyoNow := time.Now().In(jst).Format("15:04 · 02 Jan 2006")
+	text := fmt.Sprintf("<b><i>👑 Admin Panel</i></b>\n🕒 <b>Tokyo Time (JST):</b> <code>%s</code>\n\n"+
 		"💜 <b><i>Owner & Admin Management</i></b>\n"+
 		"👑 <b>Main Owner:</b> <code>%d</code> <i>[OWNER]</i>\n\n"+
 		"➕ <b>/addadmin USER_ID</b> — Add an admin\n"+
