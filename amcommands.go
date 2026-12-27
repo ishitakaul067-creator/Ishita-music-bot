@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"strings"
 	"time"
@@ -120,7 +119,6 @@ func amCommandsAdminPanel() string {
 		"<code>/pinall</code> · <code>/unpinall</code> · <code>/say</code> · <code>/dsay</code>\n\n"+
 		"🤖 <b>Assistant</b>\n<code>/assistant</code>\n\n"+
 		"ℹ️ <i>Commands still check their individual permissions and group-admin requirements.</i>\n"+
-		"🔐 <i>Owner-only commands are hidden. Use your private owner code to view that section.</i>"
 }
 
 func amCommandsOwnerPanel() string {
