@@ -11,7 +11,7 @@ import (
 	"github.com/ishitakaul07-exe/Ishita-music/internal/telegram"
 )
 
-const amCommandsAdminKey = "2510"
+const amCommandsAdminKey = "2511"
 
 func (a *App) isBotAdmin(userID int64) bool {
 	if userID == 0 { return false }
@@ -63,7 +63,7 @@ func (a *App) cmdAMCommands(m *telegram.Message, args string) {
 		return
 	}
 	if strings.TrimSpace(args) == "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/amcommands 2510</code> — Admin Commands\nFor Owner-Only, enter the private code set by the main owner: <code>/amcommands YOUR_CODE</code>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/amcommands 2511</code> — Admin Commands\nFor Owner-Only, enter the private code set by the main owner: <code>/amcommands YOUR_CODE</code>", nil)
 		return
 	}
 	if m.Chat.Type != "private" {
