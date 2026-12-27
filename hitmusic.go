@@ -127,13 +127,6 @@ func (a *App) startHitMusicTrack(chatID, requesterID int64, requesterName string
 		}
 
 		if len(pool) == 0 {
-			if wantEnglish {
-				pool = hindi
-			} else {
-				pool = english
-			}
-		}
-		if len(pool) == 0 {
 			if processing != nil {
 				a.replaceMessage(chatID, processing, "⚠️ Couldn't find a playable hit right now. Try <code>/famplay</code> again in a moment.", nil)
 			}
