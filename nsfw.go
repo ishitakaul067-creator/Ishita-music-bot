@@ -13,7 +13,7 @@ import (
 
 var nsfwSettingsCache sync.Map
 
-var adultTextPattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(?:porn(?:ography)?|hentai|nudes?|onlyfans|18\\+|adult\\s+(?:content|site|link))($|[^a-z0-9])`)
+var adultTextPattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(?:porn(?:ography)?|hentai|nudes?|onlyfans|18\+|adult\s+(?:content|site|link))($|[^a-z0-9])`)
 
 // Keep this list focused on clear, commonly recognized profanity. Group admins
 // are exempt, and the message is never copied or forwarded elsewhere.
@@ -56,7 +56,7 @@ func containsAdultLink(text string, entities []telegram.MessageEntity) bool {
 		}
 	}
 	for _, candidate := range candidates {
-		candidate = strings.ToLower(strings.Trim(candidate, " \\t\\r\\n<>[](){}\\\"'.,!?;:"))
+		candidate = strings.ToLower(strings.Trim(candidate, " \t\r\n<>[](){}\\"'.,!?;:"))
 		candidate = strings.TrimPrefix(candidate, "https://")
 		candidate = strings.TrimPrefix(candidate, "http://")
 		candidate = strings.TrimPrefix(candidate, "www.")
@@ -150,9 +150,9 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 	}
 	a.recordAudit(m.From.ID, m.From.ID, m.Chat.ID, action)
 
-	warning := "🛡️ <b>Group safety filter</b>\\nAdult content and links aren't allowed here."
+	warning := "🛡️ <b>Group safety filter</b>\nAdult content and links aren't allowed here."
 	if abusive {
-		warning = "🛡️ <b>Group safety filter</b>\\nAbusive language was removed. The sender may be restricted for one hour."
+		warning = "🛡️ <b>Group safety filter</b>\nAbusive language was removed. The sender may be restricted for one hour."
 	}
 	_, _ = a.tg.SendMessage(m.Chat.ID, warning, nil)
 	return true
@@ -185,7 +185,7 @@ func (a *App) cmdNSFW(m *telegram.Message, args string) {
 		}
 		nsfwSettingsCache.Store(m.Chat.ID, true)
 		a.recordAudit(m.From.ID, 0, m.Chat.ID, "SAFETY_FILTER_ENABLED")
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🛡️ <b>Group safety filter enabled.</b>\\nAdult content, known adult links, and abusive language will be removed.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🛡️ <b>Group safety filter enabled.</b>\nAdult content, known adult links, and abusive language will be removed.", nil)
 	case "off":
 		if a.db == nil {
 			_, _ = a.tg.SendMessage(m.Chat.ID, "💾 MongoDB is required to save this setting.", nil)
@@ -206,7 +206,7 @@ func (a *App) cmdNSFW(m *telegram.Message, args string) {
 		if !a.nsfwEnabled(m.Chat.ID) {
 			status = "OFF ⚠️"
 		}
-		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🛡️ <b>Group safety filter:</b> %s\\n\\nCommands: <code>/nsfw on</code> · <code>/nsfw off</code> · <code>/nsfw status</code>", status), nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🛡️ <b>Group safety filter:</b> %s\n\nCommands: <code>/nsfw on</code> · <code>/nsfw off</code> · <code>/nsfw status</code>", status), nil)
 	default:
 		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/nsfw on</code>, <code>/nsfw off</code>, or <code>/nsfw status</code>.", nil)
 	}
