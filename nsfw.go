@@ -13,7 +13,11 @@ import (
 
 var nsfwSettingsCache sync.Map
 
-var adultTextPattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(?:porn(?:ography)?|hentai|nudes?|onlyfans|18\+|adult\s+(?:content|site|link))($|[^a-z0-9])`)
+var adultTextPattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(?:porn(?:ography)?|hentai|nudes?|onlyfans|18\\+|adult\\s+(?:content|site|link))($|[^a-z0-9])`)
+
+// Keep this list focused on clear, commonly recognized profanity. Group admins
+// are exempt, and the message is never copied or forwarded elsewhere.
+var abusiveTextPattern = regexp.MustCompile(`(?i)(^|[^a-z0-9])(?:fuck(?:er|ing|ed|s)?|shit(?:ty|ting|s)?|bitch(?:es)?|asshole(?:s)?|bastard(?:s)?|motherfucker(?:s)?)($|[^a-z0-9])`)
 
 var adultDomains = []string{
 	"pornhub.com",
@@ -52,7 +56,7 @@ func containsAdultLink(text string, entities []telegram.MessageEntity) bool {
 		}
 	}
 	for _, candidate := range candidates {
-		candidate = strings.ToLower(strings.Trim(candidate, " \t\r\n<>[](){}\"'.,!?;:"))
+		candidate = strings.ToLower(strings.Trim(candidate, " \\t\\r\\n<>[](){}\\\"'.,!?;:"))
 		candidate = strings.TrimPrefix(candidate, "https://")
 		candidate = strings.TrimPrefix(candidate, "http://")
 		candidate = strings.TrimPrefix(candidate, "www.")
@@ -78,9 +82,12 @@ func isAdultContent(text string, entities []telegram.MessageEntity) bool {
 	return adultTextPattern.MatchString(text) || containsAdultLink(text, entities)
 }
 
-// moderateAdultContent applies the lightweight text/link filter. Telegram's
-// Bot API does not expose image contents for classification, so uncaptioned
-// photos/videos are not claimed to be scanned here.
+func isAbusiveContent(text string) bool {
+	return abusiveTextPattern.MatchString(strings.TrimSpace(text))
+}
+
+// moderateAdultContent applies the group safety filter to text and captions.
+// Telegram's Bot API cannot classify the contents of uncaptioned media.
 func (a *App) moderateAdultContent(m *telegram.Message) bool {
 	if a.isClone || m == nil || m.From == nil || m.From.IsBot ||
 		(m.Chat.Type != "group" && m.Chat.Type != "supergroup") {
@@ -102,47 +109,52 @@ func (a *App) moderateAdultContent(m *telegram.Message) bool {
 	if text == "" || !a.nsfwEnabled(m.Chat.ID) {
 		return false
 	}
-	if !isAdultContent(text, append(append([]telegram.MessageEntity(nil), m.Entities...), m.CaptionEntities...)) {
+
+	entities := append(append([]telegram.MessageEntity(nil), m.Entities...), m.CaptionEntities...)
+	adult := isAdultContent(text, entities)
+	abusive := isAbusiveContent(text)
+	if !adult && !abusive {
 		return false
 	}
 
-	// If a group administrator posts flagged content, preserve a copy and
-	// alert the configured bot owners before the original message is removed.
-	if member, memberErr := a.tg.GetChatMember(m.Chat.ID, m.From.ID); memberErr == nil &&
-		member != nil && (member.Status == "creator" || member.Status == "administrator") {
-		group := m.Chat.Title
-		if group == "" {
-			group = "Group"
-		}
-		name := strings.TrimSpace(m.From.FirstName + " " + m.From.LastName)
-		if name == "" {
-			name = "Unknown"
-		}
-		alert := fmt.Sprintf(
-			"⚠️ <b>Administrator safety alert</b>\n\n📍 Group: %s\n👤 Admin: <a href=\"tg://user?id=%d\">%s</a> (<code>%d</code>)\n📝 Message ID: <code>%d</code>",
-			htmlEscape(group), m.From.ID, htmlEscape(name), m.From.ID, m.MessageID,
-		)
-		if link := messagePermalink(m.Chat, m.MessageID); link != "" {
-			alert += fmt.Sprintf("\n🔎 <a href=\"%s\">See message</a>", htmlEscape(link))
-		}
-		for ownerID := range a.ownerIDs {
-			if _, sendErr := a.tg.SendMessage(ownerID, alert, nil); sendErr != nil {
-				a.log.Warn("could not send administrator safety alert", "owner_id", ownerID, "err", sendErr)
-				continue
-			}
-			if _, copyErr := a.tg.CopyMessageWithResult(ownerID, m.Chat.ID, m.MessageID); copyErr != nil {
-				a.log.Warn("could not copy administrator violation", "owner_id", ownerID, "err", copyErr)
-			}
-		}
+	// Resolve the sender's role only when a message actually matches. If
+	// Telegram cannot verify the role, fail open rather than penalize an admin.
+	member, memberErr := a.tg.GetChatMember(m.Chat.ID, m.From.ID)
+	if memberErr != nil || member == nil {
+		a.log.Warn("could not verify sender role for safety filter; skipping enforcement",
+			"chat_id", m.Chat.ID, "user_id", m.From.ID, "err", memberErr)
+		return false
+	}
+	if member.Status == "creator" || member.Status == "administrator" {
+		return false
 	}
 
-	a.recordAudit(m.From.ID, m.From.ID, m.Chat.ID, "SAFETY_FILTER_REMOVAL")
-	err := a.tg.DeleteMessage(m.Chat.ID, m.MessageID)
-	if err != nil {
-		a.log.Warn("could not remove adult-content message; check delete-message permission", "chat_id", m.Chat.ID, "message_id", m.MessageID, "err", err)
+	if err := a.tg.DeleteMessage(m.Chat.ID, m.MessageID); err != nil {
+		a.log.Warn("could not remove safety-filtered message; check delete-message permission",
+			"chat_id", m.Chat.ID, "message_id", m.MessageID, "err", err)
 		return true
 	}
-	_, _ = a.tg.SendMessage(m.Chat.ID, "🛡️ <b>Group safety filter</b>\nAdult content and links aren't allowed here.", nil)
+
+	action := "SAFETY_FILTER_REMOVAL"
+	if abusive {
+		// Restrict the sender for one hour. This is temporary and does not ban
+		// or remove the person from the group.
+		perms := telegram.ChatPermissions{}
+		until := time.Now().Add(time.Hour).Unix()
+		if err := a.tg.RestrictChatMember(m.Chat.ID, m.From.ID, perms, until); err != nil {
+			a.log.Warn("could not temporarily restrict abusive sender; check restrict-members permission",
+				"chat_id", m.Chat.ID, "user_id", m.From.ID, "err", err)
+		} else {
+			action = "SAFETY_FILTER_REMOVAL_AND_RESTRICTION"
+		}
+	}
+	a.recordAudit(m.From.ID, m.From.ID, m.Chat.ID, action)
+
+	warning := "🛡️ <b>Group safety filter</b>\\nAdult content and links aren't allowed here."
+	if abusive {
+		warning = "🛡️ <b>Group safety filter</b>\\nAbusive language was removed. The sender may be restricted for one hour."
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, warning, nil)
 	return true
 }
 
@@ -173,7 +185,7 @@ func (a *App) cmdNSFW(m *telegram.Message, args string) {
 		}
 		nsfwSettingsCache.Store(m.Chat.ID, true)
 		a.recordAudit(m.From.ID, 0, m.Chat.ID, "SAFETY_FILTER_ENABLED")
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🛡️ <b>Group safety filter enabled.</b>\nExplicit text and known adult links will be removed.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🛡️ <b>Group safety filter enabled.</b>\\nAdult content, known adult links, and abusive language will be removed.", nil)
 	case "off":
 		if a.db == nil {
 			_, _ = a.tg.SendMessage(m.Chat.ID, "💾 MongoDB is required to save this setting.", nil)
@@ -194,7 +206,7 @@ func (a *App) cmdNSFW(m *telegram.Message, args string) {
 		if !a.nsfwEnabled(m.Chat.ID) {
 			status = "OFF ⚠️"
 		}
-		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🛡️ <b>Group safety filter:</b> %s\n\nCommands: <code>/nsfw on</code> · <code>/nsfw off</code>", status), nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("🛡️ <b>Group safety filter:</b> %s\\n\\nCommands: <code>/nsfw on</code> · <code>/nsfw off</code> · <code>/nsfw status</code>", status), nil)
 	default:
 		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/nsfw on</code>, <code>/nsfw off</code>, or <code>/nsfw status</code>.", nil)
 	}
