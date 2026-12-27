@@ -78,7 +78,9 @@ func (a *App) cmdAdminBroadcast(m *telegram.Message, args string) {
         time.Sleep(80 * time.Millisecond)
     }
 
-    _, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf(
-        "💜 <b>Admin broadcast completed</b>\n\n👑 Admin recipients: %d\n✅ Sent: %d\n⚠️ Failed: %d",
-        len(recipients), sent, failed), nil)
+    if failed == 0 {
+        _, _ = a.tg.SendMessage(m.Chat.ID, "💜 <b>Admin broadcast delivered to the private admin inboxes.</b>", nil)
+    } else {
+        _, _ = a.tg.SendMessage(m.Chat.ID, "💜 <b>Admin broadcast finished.</b> Some private deliveries were unavailable.", nil)
+    }
 }
