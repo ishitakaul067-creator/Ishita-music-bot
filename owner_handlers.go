@@ -180,7 +180,8 @@ func (a *App) cmdOwner(m *telegram.Message) {
 	if m == nil || m.From == nil {
 		return
 	}
-	if !a.requireOwnerPermission(m, "manage_owners") {
+	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This private panel is unavailable.", nil)
 		return
 	}
 
@@ -202,10 +203,9 @@ func (a *App) cmdOwner(m *telegram.Message) {
 
 // /addowner USER_ID
 func (a *App) cmdAddOwner(m *telegram.Message) {
-	if m == nil || m.From == nil {
-		return
-	}
-	if !a.requireOwnerPermission(m, "manage_owners") {
+	if m == nil || m.From == nil { return }
+	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Main owner private chat only.", nil)
 		return
 	}
 	if a.db == nil {
@@ -259,7 +259,11 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 
 // /admins shows one admin per page.
 func (a *App) cmdOwners(m *telegram.Message) {
-	if m == nil || m.From == nil || !a.requireOwnerPermission(m, "manage_owners") { return }
+	if m == nil || m.From == nil { return }
+	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Admin roster is private.", nil)
+		return
+	}
 	a.sendAdminListPage(m.Chat.ID, 0)
 }
 
@@ -378,7 +382,9 @@ func (a *App) editAdminListPage(chatID int64, messageID int, page int) {
 
 // /editowner USER_ID
 func (a *App) cmdEditOwner(m *telegram.Message) {
-	if m == nil || m.From == nil || !a.requireOwnerPermission(m, "manage_owners") {
+	if m == nil || m.From == nil { return }
+	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Main owner private chat only.", nil)
 		return
 	}
 	if a.db == nil {
@@ -412,10 +418,9 @@ func (a *App) cmdEditOwner(m *telegram.Message) {
 
 // /removeowner USER_ID
 func (a *App) cmdRemoveOwner(m *telegram.Message) {
-	if m == nil || m.From == nil {
-		return
-	}
-	if !a.requireOwnerPermission(m, "manage_owners") {
+	if m == nil || m.From == nil { return }
+	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Main owner private chat only.", nil)
 		return
 	}
 	if a.db == nil {
@@ -463,6 +468,10 @@ func (a *App) handleOwnerCallback(cq *telegram.CallbackQuery) bool {
 	}
 
 	data := cq.Data
+	if strings.HasPrefix(data, "admin_") && !a.isMainOwner(cq.From.ID) {
+		_ = a.tg.AnswerCallbackQuery(cq.ID, "🔒 Main owner only.")
+		return true
+	}
 
 	if data == "admin_cancel" {
 		if !a.requireCallbackPermission(cq, "manage_owners") {
