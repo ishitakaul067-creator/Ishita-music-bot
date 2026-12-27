@@ -58,6 +58,14 @@ func (a *App) onStreamEnded(chatID int64) {
 	a.progress.Stop(chatID)
 	finished, hadCurrent := a.queue.Current(chatID)
 	next, hasNext := a.queue.Advance(chatID)
+	if !hasNext && hadCurrent && a.hitMusicOn(chatID) {
+		processing, _ := a.tg.SendMessage(chatID, "🎶 Finding the next Hindi / English hit…", nil)
+		go a.startHitMusicTrack(chatID, finished.RequesterID, finished.RequesterName)
+		if processing != nil {
+			_ = a.tg.DeleteMessage(chatID, processing.MessageID)
+		}
+		return
+	}
 	if !hasNext && hadCurrent && a.autoplayEnabled(chatID) {
 		// Choose recommendations from the mode explicitly selected in this chat.
 		// Manual requests queued while searching always retain priority.
