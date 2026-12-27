@@ -195,7 +195,7 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		"⚙️ <b>/editadmin USER_ID</b> — Edit admin permissions\n"+
 		"🚨 <b>/report</b> — Send a report to the main admin\n"+
 		"🔄 <b>/reload</b> — Refresh commands, premium cache and webhook"+
-		"\n🛡️ <b>/audit [1-50]</b> — View recent admin and moderation actions", a.ownerID)
+		"\n🛡️ <b>/audit [1-50]</b> — View recent admin and moderation actions", tokyoNow, a.ownerID)
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
 }
