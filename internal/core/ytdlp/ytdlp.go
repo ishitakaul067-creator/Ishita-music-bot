@@ -130,6 +130,37 @@ func (c *Client) Search(ctx context.Context, query string) (*Info, error) {
 	return &info, nil
 }
 
+// SearchMany returns several lightweight search results so callers can skip
+// already-played tracks instead of getting stuck on the first duplicate.
+func (c *Client) SearchMany(ctx context.Context, query string, limit int) ([]Info, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, errors.New("ytdlp: empty query")
+	}
+	if limit <= 0 { limit = 5 }
+	if limit > 10 { limit = 10 }
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.SearchTimeout)
+	defer cancel()
+	args := append(c.baseArgs(), "--skip-download", "--dump-single-json", "--flat-playlist")
+	args = append(args, "--playlist-end", strconv.Itoa(limit), "--", "ytsearch"+strconv.Itoa(limit)+":"+query)
+	out, err := c.run(ctx, args)
+	if err != nil { return nil, err }
+	var raw rawInfo
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return nil, fmt.Errorf("ytdlp: unreadable search result")
+	}
+	entries := raw.Entries
+	if len(entries) == 0 && raw.ID != "" { entries = []rawInfo{raw} }
+	results := make([]Info, 0, len(entries))
+	for _, entry := range entries {
+		info := entry.toInfo()
+		if info.URL == "" || info.Title == "" { continue }
+		results = append(results, info)
+	}
+	if len(results) == 0 { return nil, fmt.Errorf("ytdlp: no results for that search") }
+	return results, nil
+}
+
 // SearchPlaylist reads a playlist without downloading its media. It is used
 // for chart-backed autoplay, so candidates come from a fixed chart source
 // rather than an unconstrained related-video search.
