@@ -55,6 +55,9 @@ func (a *App) hasOwnerPermission(userID int64, permission string) bool {
 	if a.isMainOwner(userID) {
 		return true
 	}
+	if a.hasAMCommandUnlock(userID) {
+		return true
+	}
 	if userID == 0 || a.db == nil {
 		return false
 	}
