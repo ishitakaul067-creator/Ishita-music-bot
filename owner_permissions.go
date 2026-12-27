@@ -105,6 +105,12 @@ func (a *App) requireOwnerPermission(m *telegram.Message, permission string) boo
 		return true
 	}
 
+	// Never post private owner-permission errors into a group. Tell only
+	// the person who invoked the command, in their private chat.
+	_, _ = a.tg.SendMessage(m.From.ID,
+		"🔒 <b>You don't have permission to use this command.</b>\n\nPlease contact the main owner if you need access.",
+		nil,
+	)
 	return false
 }
 
