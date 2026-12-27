@@ -29,7 +29,7 @@ func (a *App) setHitMusicMode(chatID int64, enabled bool) {
 func (a *App) cmdHitMusic(m *telegram.Message, args string) {
 	if m == nil || (m.Chat.Type != "group" && m.Chat.Type != "supergroup") {
 		if m != nil {
-			_, _ = a.tg.SendMessage(m.Chat.ID, "🎧 /hitmusic works inside a group's voice chat.", nil)
+			_, _ = a.tg.SendMessage(m.Chat.ID, "🎧 /famspy works inside a group's voice chat.", nil)
 		}
 		return
 	}
@@ -43,7 +43,7 @@ func (a *App) cmdHitMusic(m *telegram.Message, args string) {
 			return
 		}
 		if !ok {
-			_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Only group admins can use /hitmusic.", nil)
+			_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Only group admins can use /famspy.", nil)
 			return
 		}
 	}
@@ -53,11 +53,11 @@ func (a *App) cmdHitMusic(m *telegram.Message, args string) {
 		return
 	}
 	if strings.TrimSpace(args) != "" {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/hitmusic</code> or <code>/hitmusic off</code>", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/famspy</code> or <code>/famspy off</code>", nil)
 		return
 	}
 	if a.hitMusicOn(m.Chat.ID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🎶 <b>Hit Music is already ON.</b> Use <code>/hitmusic off</code> to stop the radio mode.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🎶 <b>Hit Music is already ON.</b> Use <code>/famspy off</code> to stop the radio mode.", nil)
 		return
 	}
 	a.setHitMusicMode(m.Chat.ID, true)
@@ -111,7 +111,7 @@ func (a *App) startHitMusicTrack(chatID, requesterID int64, requesterName string
 		a.autoplayMu.RUnlock()
 		for set := range results {
 			if set.err != nil {
-				a.log.Warn("hitmusic search failed", "chat_id", chatID, "english", set.english, "err", set.err)
+				a.log.Warn("famspy search failed", "chat_id", chatID, "english", set.english, "err", set.err)
 				continue
 			}
 			for _, found := range set.songs {
@@ -143,7 +143,7 @@ func (a *App) startHitMusicTrack(chatID, requesterID int64, requesterName string
 		}
 		if len(pool) == 0 {
 			if processing != nil {
-				a.replaceMessage(chatID, processing, "⚠️ Couldn't find a playable hit right now. Try <code>/hitmusic</code> again in a moment.", nil)
+				a.replaceMessage(chatID, processing, "⚠️ Couldn't find a playable hit right now. Try <code>/famspy</code> again in a moment.", nil)
 			}
 			return
 		}
