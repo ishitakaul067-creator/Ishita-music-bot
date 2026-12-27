@@ -105,33 +105,44 @@ func (a *App) hasAMCommandUnlock(userID int64) bool {
 
 func amCommandsAdminPanel() string {
 	return "<b><i>💜 ISHITA · COMMAND DIRECTORY</i></b>\n"+
-		"<i>Admin Commands</i>\n\n"+
+		"<i>Admin Commands · permission-based</i>\n\n"+
 		"🎵 <b>Group / Music</b>\n"+
-		"<code>/play</code> · <code>/skip</code> · <code>/stop</code> · <code>/pause</code> · <code>/resume</code>\n"+
-		"<code>/queue</code> · <code>/clear</code> · <code>/autoplay</code> · <code>/jautoplay</code>\n\n"+
+		"<code>/play</code> · <code>/skip</code> · <code>/next</code> · <code>/stop</code> · <code>/end</code>\n"+
+		"<code>/pause</code> · <code>/resume</code> · <code>/queue</code> · <code>/clear</code>\n"+
+		"<code>/autoplay</code> · <code>/jautoplay</code> · <code>/playlist</code>\n\n"+
 		"🛡️ <b>Moderation</b>\n"+
 		"<code>/ban</code> · <code>/unban</code> · <code>/kick</code>\n"+
 		"<code>/mute</code> · <code>/unmute</code> · <code>/tmute</code>\n\n"+
-		"📊 <b>Admin Tools</b>\n"+
-		"<code>/live</code> · <code>/groups</code> · <code>/users</code> · <code>/user</code>\n"+
-		"<code>/stats</code> · <code>/id</code> · <code>/info</code> · <code>/audit</code>\n"+
-		"<code>/broadcast</code> · <code>/bstatus</code> · <code>/bcancel</code>\n"+
-		"<code>/pinall</code> · <code>/unpinall</code> · <code>/say</code> · <code>/dsay</code>\n\n"+
-		"🤖 <b>Assistant</b>\n<code>/assistant</code>\n\n"+
-		"ℹ️ <i>Commands still check their individual permissions and group-admin requirements.</i>\n"
+		"👋 <b>Group Setup</b>\n"+
+		"<code>/setwelcome</code> · <code>/removewelcome</code>\n"+
+		"<code>/banner</code> · <code>/bannerlist</code> · <code>/removebanner</code> · <code>/nsfw</code>\n\n"+
+		"📢 <b>Broadcast</b>\n"+
+		"<code>/broadcast</code> · <code>/abroadcast</code> · <code>/bstatus</code> · <code>/bcancel</code>\n"+
+		"<code>/pinbroadcast</code> · <code>/pinall</code> · <code>/unpinall</code>\n"+
+		"<code>/pinstatus</code> · <code>/pinbcancel</code>\n\n"+
+		"💬 <b>Messaging</b>\n"+
+		"<code>/say</code> · <code>/dsay</code> · <code>/dbroadcast</code>\n\n"+
+		"📊 <b>Statistics & Audit</b>\n"+
+		"<code>/groups</code> · <code>/users</code> · <code>/stats</code> · <code>/audit</code>\n"+
+		"<code>/id</code> · <code>/info</code>\n\n"+
+		"💎 <b>Premium</b>\n"+
+		"<code>/prime</code> · <code>/unprime</code> · <code>/checkprime</code> · <code>/primelist</code>\n\n"+
+		"🤖 <b>Clone Management</b>\n"+
+		"<code>/clone</code> · <code>/unclone</code> · <code>/clones</code>\n"+
+		"<code>/bottoken</code> · <code>/resetclones</code>\n\n"+
+		"🎧 <b>Playback Status</b>\n"+
+		"<code>/live</code> · <code>/assistant</code>\n\n"+
+		"⚙️ <b>Bot Availability</b>\n"+
+		"<code>/off</code> · <code>/on</code> · <code>/maintenance</code>\n\n"+
+		"ℹ️ <i>Each command still checks its assigned permission and group-admin requirements. Your access depends on the permissions granted by the main owner.</i>\n"
 }
 
 func amCommandsOwnerPanel() string {
 	return "<b><i>👑 MAIN OWNER · PRIVATE COMMANDS</i></b>\n\n"+
-		"⚙️ <b>Owner & Admin Management</b>\n"+
-		"<code>/owner</code> · <code>/addadmin</code> · <code>/editadmin</code>\n"+
+		"👑 <b>Owner & Admin Management</b>\n"+
+		"<code>/admin</code> · <code>/addadmin</code> · <code>/editadmin</code>\n"+
 		"<code>/removeadmin</code> · <code>/admins</code> · <code>/setamcmd</code>\n\n"+
-		"🔒 <b>Bot Controls</b>\n"+
-		"<code>/off</code> · <code>/on</code> · <code>/maintenance</code>\n"+
-		"<code>/restart</code> · <code>/reload</code>\n\n"+
-		"💎 <b>Premium & Clone</b>\n"+
-		"<code>/prime</code> · <code>/unprime</code> · <code>/checkprime</code> · <code>/primelist</code>\n"+
-		"<code>/clone</code> · <code>/unclone</code> · <code>/clones</code> · <code>/resetclones</code>\n\n"+
-		"⚠️ <i>Viewing this list does not bypass command permissions. Main-owner-only actions remain protected.</i>"
+		"🔐 <b>Owner Access</b>\n"+
+		"<code>/amcommands HH:MM</code> — open this private owner panel using the current Tokyo time\n\n"+
+		"⚠️ <i>Main-owner management actions are restricted to the configured main owner. Admin permissions do not grant ownership.</i>"
 }
-
