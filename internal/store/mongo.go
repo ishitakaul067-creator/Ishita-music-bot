@@ -41,6 +41,7 @@ type Store struct {
 	chatSafety        *mongo.Collection
 	auditLogs         *mongo.Collection
 	welcomes          *mongo.Collection
+	appSettings       *mongo.Collection
 }
 func Connect(uri string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -82,6 +83,7 @@ func Connect(uri string) (*Store, error) {
 		chatSafety:        db.Collection("chat_safety_settings"),
 		auditLogs:         db.Collection("audit_logs"),
 		welcomes:          db.Collection("group_welcomes"),
+		appSettings:       db.Collection("app_settings"),
 		sayMessages:       db.Collection("say_messages"),
 	}, nil
 }
@@ -872,4 +874,26 @@ func (s *Store) ClearRestartNotice(ctx context.Context) error {
 		"$unset": bson.M{"state.restart_notice": ""},
 	})
 	return err
+}
+
+
+// --- Bot command-panel settings ---
+
+// SetAMCommandCode stores only a SHA-256 digest; the plaintext code is never persisted.
+func (s *Store) SetAMCommandCode(ctx context.Context, codeHash string) error {
+	_, err := s.appSettings.UpdateOne(ctx, bson.M{"_id": "amcommands"}, bson.M{
+		"$set": bson.M{"owner_code_hash": codeHash, "updated_at": time.Now().Unix()},
+	}, options.Update().SetUpsert(true))
+	return err
+}
+
+func (s *Store) GetAMCommandCodeHash(ctx context.Context) (string, error) {
+	var doc struct {
+		CodeHash string `bson:"owner_code_hash"`
+	}
+	err := s.appSettings.FindOne(ctx, bson.M{"_id": "amcommands"}).Decode(&doc)
+	if err == mongo.ErrNoDocuments {
+		return "", nil
+	}
+	return doc.CodeHash, err
 }
