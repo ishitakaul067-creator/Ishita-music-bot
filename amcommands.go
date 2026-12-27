@@ -55,7 +55,7 @@ func (a *App) cmdSetAMCommandCode(m *telegram.Message, args string) {
 func (a *App) cmdAMCommands(m *telegram.Message, args string) {
 	if m == nil || m.From == nil { return }
 	if !a.isBotAdmin(m.From.ID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This command is for bot admins only.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This command is unavailable.", nil)
 		return
 	}
 	if strings.TrimSpace(args) == amCommandsAdminKey {
