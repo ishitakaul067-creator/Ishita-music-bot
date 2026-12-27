@@ -145,6 +145,7 @@ func (a *App) fallbackAutoplaySong(chatID int64, finished queue.Song) (queue.Son
 		queries = append(queries, artist+" popular songs")
 	}
 	queries = append(queries, finished.Title+" similar songs", finished.Title+" related tracks mix")
+
 	used := map[string]bool{finished.URL: true}
 	a.autoplayMu.RLock()
 	recentURLs := append([]string(nil), a.autoplayRecent[chatID]...)
@@ -155,23 +156,32 @@ func (a *App) fallbackAutoplaySong(chatID int64, finished queue.Song) (queue.Son
 	for _, queued := range a.queue.List(chatID) {
 		used[queued.URL] = true
 	}
+
 	var lastErr error
 	for _, query := range queries {
-		result, err := a.yt.Resolve(query)
+		// Fetch several candidates per query. A one-result search often returns
+		// the current song again, which previously left autoplay with nothing
+		// to enqueue even though related tracks were available.
+		results, err := a.yt.ResolveCandidates(query, 7)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		if result.URL == "" || used[result.URL] {
-			continue
+		for _, result := range results {
+			if result.URL == "" || used[result.URL] {
+				continue
+			}
+			return queue.Song{
+				Title: result.Title, URL: result.URL, Duration: result.Duration,
+				Thumbnail: result.Thumbnail, Query: "Autoplay recommendation",
+				RequesterID: finished.RequesterID, RequesterName: finished.RequesterName,
+			}, nil
 		}
-		return queue.Song{Title: result.Title, URL: result.URL, Duration: result.Duration, Thumbnail: result.Thumbnail,
-			Query: "Autoplay recommendation", RequesterID: finished.RequesterID, RequesterName: finished.RequesterName}, nil
 	}
 	if lastErr != nil {
 		return queue.Song{}, lastErr
 	}
-	return queue.Song{}, fmt.Errorf("no new autoplay recommendation found")
+	return queue.Song{}, fmt.Errorf("no unused autoplay recommendation found after checking multiple results")
 }
 
 func (a *App) nextAutoplaySong(chatID int64, finished queue.Song) (queue.Song, error) {
