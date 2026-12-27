@@ -164,7 +164,7 @@ func (c *Client) callOnce(method string, params map[string]any, out any) error {
 }
 
 func (c *Client) SetWebhook(url string) error {
-	return c.call("setWebhook", map[string]any{"url": url, "allowed_updates": []string{"message", "callback_query", "chat_join_request"}}, nil)
+	return c.call("setWebhook", map[string]any{"url": url, "allowed_updates": []string{"message", "callback_query", "chat_join_request", "my_chat_member"}}, nil)
 }
 
 // GetUpdates long-polls for new updates (used when no webhook is configured).
@@ -173,7 +173,7 @@ func (c *Client) GetUpdates(offset int64, timeoutSeconds int) ([]Update, error) 
 	err := c.call("getUpdates", map[string]any{
 		"offset":          offset,
 		"timeout":         timeoutSeconds,
-		"allowed_updates": []string{"message", "callback_query", "chat_join_request"},
+		"allowed_updates": []string{"message", "callback_query", "chat_join_request", "my_chat_member"},
 	}, &out)
 	return out, err
 }
@@ -777,9 +777,18 @@ type ChatJoinRequest struct {
 	Date       int64 `json:"date"`
 }
 
+type ChatMemberUpdated struct {
+	Chat          Chat       `json:"chat"`
+	From          User       `json:"from"`
+	OldChatMember ChatMember `json:"old_chat_member"`
+	NewChatMember ChatMember `json:"new_chat_member"`
+	Date          int64      `json:"date"`
+}
+
 type Update struct {
-	UpdateID       int64            `json:"update_id"`
-	Message        *Message         `json:"message"`
-	CallbackQuery  *CallbackQuery   `json:"callback_query"`
-	ChatJoinRequest *ChatJoinRequest `json:"chat_join_request"`
+	UpdateID        int64              `json:"update_id"`
+	Message         *Message           `json:"message"`
+	CallbackQuery   *CallbackQuery     `json:"callback_query"`
+	ChatJoinRequest *ChatJoinRequest   `json:"chat_join_request"`
+	MyChatMember    *ChatMemberUpdated `json:"my_chat_member"`
 }
