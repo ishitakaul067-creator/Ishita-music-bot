@@ -66,6 +66,10 @@ func (a *App) cmdAMCommands(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "Usage: <code>/amcommands 2510</code> — Admin Commands\nFor Owner-Only, enter the private code set by the main owner: <code>/amcommands YOUR_CODE</code>", nil)
 		return
 	}
+	if m.Chat.Type != "private" {
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔐 Enter the owner access code in the bot's private chat.", nil)
+		return
+	}
 	if a.db == nil {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "💾 Owner-only access is unavailable without the database.", nil)
 		return
@@ -88,7 +92,24 @@ func (a *App) cmdAMCommands(m *telegram.Message, args string) {
 		_, _ = a.tg.SendMessage(m.Chat.ID, "⛔ Incorrect access code.", nil)
 		return
 	}
-	_, _ = a.tg.SendMessage(m.Chat.ID, amCommandsOwnerPanel(), nil)
+	a.amcmdMu.Lock()
+	if a.amcmdUnlocked == nil { a.amcmdUnlocked = make(map[int64]time.Time) }
+	a.amcmdUnlocked[m.From.ID] = time.Now().Add(30 * time.Minute)
+	a.amcmdMu.Unlock()
+	_, _ = a.tg.SendMessage(m.Chat.ID, amCommandsOwnerPanel()+"\n\n⏳ <i>Owner-command access is active for 30 minutes.</i>", nil)
+}
+
+func (a *App) hasAMCommandUnlock(userID int64) bool {
+	if userID == 0 { return false }
+	a.amcmdMu.Lock()
+	defer a.amcmdMu.Unlock()
+	expires, ok := a.amcmdUnlocked[userID]
+	if !ok { return false }
+	if time.Now().After(expires) {
+		delete(a.amcmdUnlocked, userID)
+		return false
+	}
+	return true
 }
 
 func amCommandsAdminPanel() string {
