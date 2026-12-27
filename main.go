@@ -876,8 +876,17 @@ func (a *App) startPlayback(chatID int64, processing *telegram.SentMessage, song
 	// legitimately owns the queue now, and this attempt must not touch it.
 	dropOnExit := true
 	defer func() {
-		if dropOnExit {
-			a.queue.DropCurrent(chatID, song.URL)
+		if !dropOnExit {
+			return
+		}
+		// A failed track must not freeze the rest of a playlist/queue.
+		// Remove only this failed head, then immediately try the next item.
+		if a.queue.DropCurrent(chatID, song.URL) {
+			if next, ok := a.queue.Current(chatID); ok {
+				processing, _ := a.tg.SendMessage(chatID,
+					fmt.Sprintf("⏭️ Skipping unavailable track and trying <b>%s</b>…", htmlEscape(next.Title)), nil)
+				go a.startPlayback(chatID, processing, next)
+			}
 		}
 	}()
 
