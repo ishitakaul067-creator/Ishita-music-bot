@@ -163,15 +163,16 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		return
 	}
 
-	text := "<b><i>👑 Admin Panel</i></b>\n\n" +
-		"💜 <b><i>Manage admins and permissions</i></b>\n\n" +
-		"➕ <b>/addadmin USER_ID</b> — Add an admin\n" +
-		"➖ <b>/removeadmin USER_ID</b> — Remove an admin\n" +
-		"👑 <b>/admins</b> — List admins\n" +
-		"⚙️ <b>/editadmin USER_ID</b> — Edit admin permissions\n" +
-		"🚨 <b>/report</b> — Send a report to the main admin\n" +
-		"🔄 <b>/reload</b> — Refresh commands, premium cache and webhook" +
-		"\n🛡️ <b>/audit [1-50]</b> — View recent admin and moderation actions"
+	text := fmt.Sprintf("<b><i>👑 Admin Panel</i></b>\n\n"+
+		"💜 <b><i>Owner & Admin Management</i></b>\n"+
+		"👑 <b>Main Owner:</b> <code>%d</code> <i>[OWNER]</i>\n\n"+
+		"➕ <b>/addadmin USER_ID</b> — Add an admin\n"+
+		"➖ <b>/removeadmin USER_ID</b> — Remove an admin\n"+
+		"👑 <b>/admins</b> — List owner and admins\n"+
+		"⚙️ <b>/editadmin USER_ID</b> — Edit admin permissions\n"+
+		"🚨 <b>/report</b> — Send a report to the main admin\n"+
+		"🔄 <b>/reload</b> — Refresh commands, premium cache and webhook"+
+		"\n🛡️ <b>/audit [1-50]</b> — View recent admin and moderation actions", a.ownerID)
 
 	_, _ = a.tg.SendMessage(m.Chat.ID, text, nil)
 }
@@ -241,36 +242,99 @@ func (a *App) cmdOwners(m *telegram.Message) {
 
 func (a *App) adminListContent(ctx context.Context, page int) (string, telegram.InlineKeyboard, error) {
 	owners, err := a.db.ListAdditionalOwners(ctx)
-	if err != nil { return "", nil, err }
-	if len(owners) == 0 { return "👑 <b>No admins found.</b>", nil, nil }
-	if page < 0 { page = 0 }; if page >= len(owners) { page = len(owners)-1 }
-	o := owners[page]
-	name := strings.TrimSpace(o.FirstName)
-	username := strings.TrimPrefix(o.Username, "@")
-	if name == "" || username == "" {
-		if known, e := a.db.FindKnownUserByID(ctx, o.UserID); e == nil && known != nil {
-			if name == "" { name = strings.TrimSpace(known.FirstName + " " + known.LastName) }
-			if username == "" { username = strings.TrimPrefix(known.Username, "@") }
-		}
+	if err != nil {
+		return "", nil, err
 	}
-	if name == "" || username == "" {
-		if chat, e := a.tg.GetChat(o.UserID); e == nil && chat != nil {
-			if name == "" { name = strings.TrimSpace(chat.FirstName + " " + chat.LastName) }
-			if username == "" { username = strings.TrimPrefix(chat.Username, "@") }
-			if o.FirstName == "" { o.FirstName = chat.FirstName }
-			if o.Username == "" { o.Username = chat.Username }
-			_ = a.db.SaveAdditionalOwner(ctx, o)
-		}
+
+	// Page 0 is always reserved for the configured main owner.
+	// Additional admins follow in their existing database order.
+	totalPages := len(owners) + 1
+	if page < 0 {
+		page = 0
 	}
-	if name == "" { name = "Name unavailable" }
-	if username == "" { username = "Not available" } else { username = "@" + username }
-	body := fmt.Sprintf("<b><i>👑 Admins · %d/%d</i></b>\n\n<b><i>💜 %s</i></b>\n- <b><i>🆔 ID:</i></b> <code>%d</code>\n- <b><i>🔹 Username:</i></b> <i>%s</i>\n\n<b><i>⚡ Permissions</i></b>\n%s",
-		page+1, len(owners), name, o.UserID, username, ownerPermissionSummary(o.Permissions))
+	if page >= totalPages {
+		page = totalPages - 1
+	}
+
+	var body string
+	if page == 0 {
+		name := "Main Owner"
+		username := "Not available"
+		if a.ownerID > 0 {
+			if known, e := a.db.FindKnownUserByID(ctx, a.ownerID); e == nil && known != nil {
+				knownName := strings.TrimSpace(known.FirstName + " " + known.LastName)
+				if knownName != "" {
+					name = knownName
+				}
+				if known.Username != "" {
+					username = "@" + strings.TrimPrefix(known.Username, "@")
+				}
+			}
+			if chat, e := a.tg.GetChat(a.ownerID); e == nil && chat != nil {
+				if chatName := strings.TrimSpace(chat.FirstName + " " + chat.LastName); chatName != "" {
+					name = chatName
+				}
+				if chat.Username != "" {
+					username = "@" + strings.TrimPrefix(chat.Username, "@")
+				}
+			}
+		}
+		body = fmt.Sprintf("<b><i>👑 Owner · 1/%d</i></b>\n\n<b><i>💜 %s</i></b> <b>👑 [OWNER]</b>\n- <b><i>🆔 ID:</i></b> <code>%d</code>\n- <b><i>🔹 Username:</i></b> <i>%s</i>\n\n<b>⚡ Permissions</b>\n<b>FULL ACCESS</b>",
+			totalPages, name, a.ownerID, username)
+	} else {
+		o := owners[page-1]
+		name := strings.TrimSpace(o.FirstName)
+		username := strings.TrimPrefix(o.Username, "@")
+		if name == "" || username == "" {
+			if known, e := a.db.FindKnownUserByID(ctx, o.UserID); e == nil && known != nil {
+				if name == "" {
+					name = strings.TrimSpace(known.FirstName + " " + known.LastName)
+				}
+				if username == "" {
+					username = strings.TrimPrefix(known.Username, "@")
+				}
+			}
+		}
+		if name == "" || username == "" {
+			if chat, e := a.tg.GetChat(o.UserID); e == nil && chat != nil {
+				if name == "" {
+					name = strings.TrimSpace(chat.FirstName + " " + chat.LastName)
+				}
+				if username == "" {
+					username = strings.TrimPrefix(chat.Username, "@")
+				}
+				if o.FirstName == "" {
+					o.FirstName = chat.FirstName
+				}
+				if o.Username == "" {
+					o.Username = chat.Username
+				}
+				_ = a.db.SaveAdditionalOwner(ctx, o)
+			}
+		}
+		if name == "" {
+			name = "Name unavailable"
+		}
+		if username == "" {
+			username = "Not available"
+		} else {
+			username = "@" + username
+		}
+		body = fmt.Sprintf("<b><i>👑 Admins · %d/%d</i></b>\n\n<b><i>💜 %s</i></b> <b>[ADMIN]</b>\n- <b><i>🆔 ID:</i></b> <code>%d</code>\n- <b><i>🔹 Username:</i></b> <i>%s</i>\n\n<b><i>⚡ Permissions</i></b>\n%s",
+			page+1, totalPages, name, o.UserID, username, ownerPermissionSummary(o.Permissions))
+	}
+
 	var kb telegram.InlineKeyboard
 	var nav []telegram.InlineButton
-	if page > 0 { nav = append(nav, telegram.InlineButton{Text:"⬅️ Previous", CallbackData:fmt.Sprintf("admin_list_page:%d",page-1)}) }
-	if page+1 < len(owners) { nav = append(nav, telegram.InlineButton{Text:"Next ➡️", CallbackData:fmt.Sprintf("admin_list_page:%d",page+1)}) }
-	if len(nav)>0 { kb=append(kb,nav) }
+	if page > 0 {
+		nav = append(nav, telegram.InlineButton{Text: "⬅️ Previous", CallbackData: fmt.Sprintf("admin_list_page:%d", page-1)})
+	}
+	if page+1 < totalPages {
+		nav = append(nav, telegram.InlineButton{Text: "Next ➡️", CallbackData: fmt.Sprintf("admin_list_page:%d", page+1)})
+	}
+	if len(nav) > 0 {
+		kb = append(kb, nav)
+	}
 	return body, kb, nil
 }
 
