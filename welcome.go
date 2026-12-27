@@ -131,18 +131,49 @@ func (a *App) sendWelcomeConfig(chatID int64,cfg store.GroupWelcome) {
  if cfg.PhotoFileID!="" { if _,err:=a.tg.SendPhoto(chatID,cfg.PhotoFileID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome photo send failed","chat_id",chatID,"err",err) }; return }
  if _,err:=a.tg.SendMessage(chatID,text,cfg.Buttons); err!=nil { a.log.Warn("welcome send failed","chat_id",chatID,"err",err) }
 }
+// expandWelcomePlaceholders replaces supported Telegram user and group placeholders.
+// Values are HTML-escaped because welcome messages use HTML mode. Telegram's Bot API
+// does not expose a user's DC ID, so {dc_id} is intentionally left unchanged.
+func expandWelcomePlaceholders(template string, user telegram.User, chat telegram.Chat) string {
+ first := strings.TrimSpace(user.FirstName)
+ last := strings.TrimSpace(user.LastName)
+ full := strings.TrimSpace(first + " " + last)
+ if full == "" { full = "there" }
+ username := ""
+ if user.Username != "" { username = "@" + user.Username }
+ mention := fmt.Sprintf("<a href=\"tg://user?id=%d\">%s</a>", user.ID, htmlEscape(full))
+ chatName := strings.TrimSpace(chat.Title)
+ if chatName == "" { chatName = strings.TrimSpace(chat.FirstName + " " + chat.LastName) }
+ chatUsername, chatLink := "", ""
+ if chat.Username != "" {
+  chatUsername = "@" + chat.Username
+  chatLink = "<a href=\"https://t.me/" + url.PathEscape(chat.Username) + "\">" + htmlEscape(chatName) + "</a>"
+ }
+ values := []string{
+  "{name}", htmlEscape(full),
+  "{first}", htmlEscape(first),
+  "{last}", htmlEscape(last),
+  "{username}", htmlEscape(username),
+  "{mention}", mention,
+  "{id}", fmt.Sprint(user.ID),
+  "{language}", htmlEscape(user.LanguageCode),
+  "{chatname}", htmlEscape(chatName),
+  "{chat_id}", fmt.Sprint(chat.ID),
+  "{chat_username}", htmlEscape(chatUsername),
+  "{chat_link}", chatLink,
+ }
+ return strings.NewReplacer(values...).Replace(template)
+}
+
 func (a *App) handleWelcomeNewMembers(m *telegram.Message) {
  if m==nil || a.db==nil { return }
  ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second); cfg,err:=a.db.GetGroupWelcome(ctx,m.Chat.ID); cancel()
  if err!=nil || cfg==nil { return }
  for _,u:=range m.NewChatMembers {
   if u.IsBot { continue }
-  name:=strings.TrimSpace(u.FirstName+" "+u.LastName)
-  if name=="" { name="there" }
   welcomeText:=strings.TrimSpace(cfg.Text)
   if welcomeText=="" { welcomeText="💜 Welcome, {name}!" }
-  text:=strings.ReplaceAll(welcomeText,"{name}",htmlEscape(name))
-  text=strings.ReplaceAll(text,"{id}",fmt.Sprint(u.ID))
+  text:=expandWelcomePlaceholders(welcomeText,u,m.Chat)
   a.sendWelcomeConfig(m.Chat.ID,store.GroupWelcome{Text:text,PhotoFileID:cfg.PhotoFileID,VideoFileID:cfg.VideoFileID,Buttons:cfg.Buttons})
  }
 }
