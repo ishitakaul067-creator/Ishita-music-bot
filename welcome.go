@@ -134,7 +134,7 @@ func (a *App) sendWelcomeConfig(chatID int64,cfg store.GroupWelcome) {
 // expandWelcomePlaceholders replaces supported Telegram user and group placeholders.
 // Values are HTML-escaped because welcome messages use HTML mode. Telegram's Bot API
 // does not expose a user's DC ID, so {dc_id} is intentionally left unchanged.
-func expandWelcomePlaceholders(template string, user telegram.User, chat telegram.Chat) string {
+func expandWelcomePlaceholders(template string, user telegram.User, chat telegram.Chat, memberCount int) string {
  first := strings.TrimSpace(user.FirstName)
  last := strings.TrimSpace(user.LastName)
  full := strings.TrimSpace(first + " " + last)
@@ -149,6 +149,7 @@ func expandWelcomePlaceholders(template string, user telegram.User, chat telegra
   chatUsername = "@" + chat.Username
   chatLink = "<a href=\"https://t.me/" + url.PathEscape(chat.Username) + "\">" + htmlEscape(chatName) + "</a>"
  }
+ now := time.Now()
  values := []string{
   "{name}", htmlEscape(full),
   "{first}", htmlEscape(first),
@@ -158,9 +159,14 @@ func expandWelcomePlaceholders(template string, user telegram.User, chat telegra
   "{id}", fmt.Sprint(user.ID),
   "{language}", htmlEscape(user.LanguageCode),
   "{chatname}", htmlEscape(chatName),
+  "{title}", htmlEscape(chatName),
   "{chat_id}", fmt.Sprint(chat.ID),
   "{chat_username}", htmlEscape(chatUsername),
   "{chat_link}", chatLink,
+  "{members}", fmt.Sprint(memberCount),
+  "{count}", fmt.Sprint(memberCount),
+  "{date}", now.Format("02 January 2006"),
+  "{time}", now.Format("03:04 PM"),
  }
  return strings.NewReplacer(values...).Replace(template)
 }
@@ -169,11 +175,12 @@ func (a *App) handleWelcomeNewMembers(m *telegram.Message) {
  if m==nil || a.db==nil { return }
  ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second); cfg,err:=a.db.GetGroupWelcome(ctx,m.Chat.ID); cancel()
  if err!=nil || cfg==nil { return }
+ memberCount, _ := a.tg.GetChatMemberCount(m.Chat.ID)
  for _,u:=range m.NewChatMembers {
   if u.IsBot { continue }
   welcomeText:=strings.TrimSpace(cfg.Text)
   if welcomeText=="" { welcomeText="💜 Welcome, {name}!" }
-  text:=expandWelcomePlaceholders(welcomeText,u,m.Chat)
+  text:=expandWelcomePlaceholders(welcomeText,u,m.Chat,memberCount)
   a.sendWelcomeConfig(m.Chat.ID,store.GroupWelcome{Text:text,PhotoFileID:cfg.PhotoFileID,VideoFileID:cfg.VideoFileID,Buttons:cfg.Buttons})
  }
 }
