@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"fmt"
 	"strings"
 	"time"
 
@@ -125,4 +124,3 @@ func amCommandsOwnerPanel() string {
 		"⚠️ <i>Viewing this list does not bypass command permissions. Main-owner-only actions remain protected.</i>"
 }
 
-var _ = fmt.Sprintf
