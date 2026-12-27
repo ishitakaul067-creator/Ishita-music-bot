@@ -481,7 +481,7 @@ func (a *App) handleMessage(m *telegram.Message) {
 			"/prime", "/unprime", "/checkprime",
 			"/live", "/clones", "/maintenance", "/resetclones", "/restart",
 			"/off", "/on", "/bottoken",
-			"/owner", "/addowner", "/editowner", "/removeowner", "/owners":
+			"/owner", "/addowner", "/editowner", "/removeowner", "/owners", "/adminnotify":
 			return
 		}
 	}
@@ -643,6 +643,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdRemoveOwner(m)
 	case "/admins":
 		a.cmdOwners(m)
+	case "/adminnotify":
+		a.cmdAdminNotify(m, args)
 	case "/amcommands":
 		a.cmdAMCommands(m, args)
 	case "/setamcmd":
