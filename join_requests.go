@@ -29,6 +29,7 @@ func (a *App) handleJoinRequest(request *telegram.ChatJoinRequest) {
 	if request == nil || request.From.ID == 0 || request.UserChatID == 0 {
 		return
 	}
+	a.notifyOwnerJoinRequest(request)
 
 	name := strings.TrimSpace(strings.Join([]string{request.From.FirstName, request.From.LastName}, " "))
 	if name == "" {
