@@ -91,6 +91,9 @@ type App struct {
 	autoplay   map[int64]bool
 	autoplayJapanese map[int64]bool
 	autoplayRecent map[int64][]string
+	hitMusicEnabled map[int64]bool
+	hitMusicNextEnglish map[int64]bool
+	hitMusicRecent map[int64][]string
 
 	maintenance     atomic.Bool
 	offline         atomic.Bool
@@ -180,6 +183,9 @@ func main() {
 		progress:  newProgressTracker(),
 		autoplay:  make(map[int64]bool),
 		autoplayJapanese: make(map[int64]bool),
+		hitMusicEnabled: make(map[int64]bool),
+		hitMusicNextEnglish: make(map[int64]bool),
+		hitMusicRecent: make(map[int64][]string),
 		precache:  newPrecacher("http://127.0.0.1:"+cfg.Port+"/cache?url=", log),
 
 		clones:     newCloneRegistry(),
@@ -531,6 +537,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		a.cmdAutoplay(m)
 	case "/jautoplay":
 		a.cmdJAutoplay(m)
+	case "/hitmusic":
+		a.cmdHitMusic(m, args)
 	case "/skip", "/next":
 		if a.requireControlAdminCmd(m) {
 			a.cmdSkip(m.Chat.ID, actorOf(m.From))
@@ -1217,6 +1225,7 @@ func (a *App) cmdStopGuarded(m *telegram.Message) {
 
 func (a *App) cmdStop(chatID int64, actor string) {
 	a.setAutoplayMode(chatID, false, false)
+	a.setHitMusicMode(chatID, false)
 	a.progress.Stop(chatID)
 	server := a.router.ServerFor(chatID, false)
 	if err := a.router.Stop(server, chatID); err != nil {
@@ -1517,7 +1526,7 @@ func (a *App) sendOwnerOfflineReply(m *telegram.Message) {
 func isPublicCommand(cmd string) bool {
 	switch cmd {
 	case "/start",
-		"/play", "/autoplay", "/jautoplay",
+		"/play", "/autoplay", "/jautoplay", "/hitmusic",
 		"/skip", "/next",
 		"/stop", "/end",
 		"/pause",
