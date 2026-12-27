@@ -181,7 +181,7 @@ func (a *App) cmdOwner(m *telegram.Message) {
 		return
 	}
 	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This private panel is unavailable.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This command is unavailable.", nil)
 		return
 	}
 
@@ -205,7 +205,7 @@ func (a *App) cmdOwner(m *telegram.Message) {
 func (a *App) cmdAddOwner(m *telegram.Message) {
 	if m == nil || m.From == nil { return }
 	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Main owner private chat only.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This command is unavailable.", nil)
 		return
 	}
 	if a.db == nil {
@@ -261,7 +261,7 @@ func (a *App) cmdAddOwner(m *telegram.Message) {
 func (a *App) cmdOwners(m *telegram.Message) {
 	if m == nil || m.From == nil { return }
 	if m.Chat.Type != "private" || !a.isMainOwner(m.From.ID) {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Admin roster is private.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 This command is unavailable.", nil)
 		return
 	}
 	a.sendAdminListPage(m.Chat.ID, 0)
