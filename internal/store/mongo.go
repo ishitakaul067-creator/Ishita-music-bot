@@ -161,6 +161,25 @@ func (s *Store) AddToPlaylist(ctx context.Context, e PlaylistEntry) (bool, error
 	return err == nil, err
 }
 
+// CountPlaylist returns the number of saved entries for a Telegram user.
+func (s *Store) CountPlaylist(ctx context.Context, userID int64) (int64, error) {
+	return s.playlists.CountDocuments(ctx, bson.M{"user_id": userID})
+}
+
+// TransferPlaylist moves all saved entries from one Telegram user ID to another.
+// It intentionally keeps each entry's original chat ID, title, URL and timestamp.
+func (s *Store) TransferPlaylist(ctx context.Context, fromUserID, toUserID int64) (int64, error) {
+	result, err := s.playlists.UpdateMany(
+		ctx,
+		bson.M{"user_id": fromUserID},
+		bson.M{"$set": bson.M{"user_id": toUserID}},
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.ModifiedCount, nil
+}
+
 func (s *Store) ListPlaylist(ctx context.Context, userID int64) ([]PlaylistEntry, error) {
 	cur, err := s.playlists.Find(ctx, bson.M{"user_id": userID})
 	if err != nil {
