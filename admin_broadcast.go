@@ -60,7 +60,7 @@ func (a *App) cmdAdminBroadcast(m *telegram.Message, args string) {
         return
     }
 
-    sent, failed := 0, 0
+    failed := 0
     for userID := range recipients {
         var err error
         if copyMessageID != 0 {
@@ -71,8 +71,6 @@ func (a *App) cmdAdminBroadcast(m *telegram.Message, args string) {
         if err != nil {
             failed++
             a.log.Debug("admin broadcast delivery failed", "admin_id", userID, "err", err)
-        } else {
-            sent++
         }
         time.Sleep(80 * time.Millisecond)
     }
