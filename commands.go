@@ -20,7 +20,7 @@ var botCommands = []telegram.BotCommand{
 	{Command: "resume", Description: "Resume a paused song"},
 	{Command: "stop", Description: "Stop playback and clear the queue"},
 	{Command: "queue", Description: "Show what's playing and what's next"},
-	{Command: "tag", Description: "Mention members observed in this group — admins only"},
+	{Command: "tag", Description: "Tag all group members — admins only"},
 	{Command: "playlist", Description: "Your saved songs"},
 	{Command: "autoplay", Description: "Automatically play related songs when the queue ends"},
 	{Command: "jautoplay", Description: "Japanese anime, movie and popular songs autoplay"},
