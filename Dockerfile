@@ -1,6 +1,6 @@
 # Build the Go program with the native voice-call library, then run it next to
 # ffmpeg, yt-dlp and a JavaScript runtime (yt-dlp needs one for YouTube).
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.26-bookworm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc g++ ca-certificates curl unzip zlib1g-dev \
