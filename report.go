@@ -64,28 +64,16 @@ func (a *App) cmdReport(m *telegram.Message) {
 		header += "\n🔎 See message: unavailable for this basic group"
 	}
 
-	delivered := 0
-	for _, admin := range admins {
-		if admin.User == nil || admin.User.IsBot {
-			continue
-		}
-		if _, sendErr := a.tg.SendMessage(admin.User.ID, header, nil); sendErr != nil {
-			a.log.Debug("could not DM group admin about report", "admin_id", admin.User.ID, "chat_id", m.Chat.ID, "err", sendErr)
-			continue
-		}
-		delivered++
-		if m.MessageID != 0 {
-			if _, copyErr := a.tg.CopyMessageWithResult(admin.User.ID, m.Chat.ID, m.MessageID); copyErr != nil {
-				a.log.Warn("could not copy reported message to group admin", "admin_id", admin.User.ID, "message_id", m.MessageID, "err", copyErr)
-			}
-		}
-	}
-
-	if delivered == 0 {
-		_, _ = a.tg.SendMessage(m.Chat.ID,
-			"🚩 <b>Group report</b>\nNo group admin could be reached by DM. Please review this report, group admins.",
-			nil)
+	_, sendErr := a.tg.SendMessage(adminUpdatesChatID, header, nil)
+	if sendErr != nil {
+		a.log.Warn("could not send group report to admin updates", "chat_id", adminUpdatesChatID, "err", sendErr)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Report could not be delivered to the Admin Updates group. Please check that the bot is an admin there.", nil)
 		return
 	}
-	_, _ = a.tg.SendMessage(m.Chat.ID, "🚩 Report sent to the group owner and admins who can receive bot DMs.", nil)
+	if m.MessageID != 0 {
+		if _, copyErr := a.tg.CopyMessageWithResult(adminUpdatesChatID, m.Chat.ID, m.MessageID); copyErr != nil {
+			a.log.Warn("could not copy reported message to admin updates", "message_id", m.MessageID, "err", copyErr)
+		}
+	}
+	_, _ = a.tg.SendMessage(m.Chat.ID, "🚩 Report sent to the Admin Updates group.", nil)
 }
