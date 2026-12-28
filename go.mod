@@ -3,6 +3,7 @@ module github.com/ishitakaul07-exe/Ishita-music
 go 1.25.0
 
 require (
+	github.com/gotd/td v0.180.0
 	github.com/amarnathcjd/gogram v1.7.71
 	github.com/go-chi/chi/v5 v5.3.2
 	go.mongodb.org/mongo-driver v1.17.10
