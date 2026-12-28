@@ -1,6 +1,6 @@
 module github.com/ishitakaul07-exe/Ishita-music
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/gotd/td v0.180.0
