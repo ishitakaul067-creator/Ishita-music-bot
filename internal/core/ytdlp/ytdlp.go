@@ -91,6 +91,19 @@ func (c *Client) baseArgs() []string {
 	return append(args, c.cfg.ExtraArgs...)
 }
 
+// searchArgs deliberately omits --no-playlist: ytsearchN: is itself a
+// playlist-style extractor, and disabling playlist handling can make
+// yt-dlp return the search expression instead of an individual video URL.
+func (c *Client) searchArgs() []string {
+	args := make([]string, 0, len(c.baseArgs()))
+	for _, arg := range c.baseArgs() {
+		if arg != "--no-playlist" {
+			args = append(args, arg)
+		}
+	}
+	return args
+}
+
 // Search resolves a song name or a link to one playable result.
 func (c *Client) Search(ctx context.Context, query string) (*Info, error) {
 	query = strings.TrimSpace(query)
@@ -100,7 +113,7 @@ func (c *Client) Search(ctx context.Context, query string) (*Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.SearchTimeout)
 	defer cancel()
 
-	args := append(c.baseArgs(), "--skip-download", "--dump-single-json")
+	args := append(c.searchArgs(), "--skip-download", "--dump-single-json")
 	target := query
 	if !isURL(query) {
 		// A name becomes a one-result YouTube search. Flat mode returns the
@@ -124,8 +137,8 @@ func (c *Client) Search(ctx context.Context, query string) (*Info, error) {
 		raw = raw.Entries[0]
 	}
 	info := raw.toInfo()
-	if info.URL == "" {
-		return nil, fmt.Errorf("ytdlp: no result for that search")
+	if !isURL(info.URL) {
+		return nil, fmt.Errorf("ytdlp: search did not resolve to a video URL")
 	}
 	return &info, nil
 }
@@ -141,7 +154,7 @@ func (c *Client) SearchMany(ctx context.Context, query string, limit int) ([]Inf
 	if limit > 10 { limit = 10 }
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.SearchTimeout)
 	defer cancel()
-	args := append(c.baseArgs(), "--skip-download", "--dump-single-json", "--flat-playlist")
+	args := append(c.searchArgs(), "--skip-download", "--dump-single-json", "--flat-playlist")
 	args = append(args, "--playlist-end", strconv.Itoa(limit), "--", "ytsearch"+strconv.Itoa(limit)+":"+query)
 	out, err := c.run(ctx, args)
 	if err != nil { return nil, err }
@@ -154,7 +167,7 @@ func (c *Client) SearchMany(ctx context.Context, query string, limit int) ([]Inf
 	results := make([]Info, 0, len(entries))
 	for _, entry := range entries {
 		info := entry.toInfo()
-		if info.URL == "" || info.Title == "" { continue }
+		if !isURL(info.URL) || info.Title == "" { continue }
 		results = append(results, info)
 	}
 	if len(results) == 0 { return nil, fmt.Errorf("ytdlp: no results for that search") }
