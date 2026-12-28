@@ -39,13 +39,6 @@ func (a *App) cmdReport(m *telegram.Message) {
 		return
 	}
 
-	admins, err := a.tg.GetChatAdministrators(m.Chat.ID)
-	if err != nil {
-		a.log.Warn("could not get group administrators for report", "chat_id", m.Chat.ID, "err", err)
-		_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ I couldn't load this group's admins. Please check that I'm still in the group and try again.", nil)
-		return
-	}
-
 	reporter := strings.TrimSpace(m.From.FirstName + " " + m.From.LastName)
 	if reporter == "" {
 		reporter = "Unknown"
