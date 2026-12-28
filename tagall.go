@@ -26,12 +26,12 @@ func (a *App) rememberGroupMember(chatID int64, user telegram.User) {
 	a.memberMu.Unlock()
 }
 
-// cmdTagAll is restricted to the main owner or a Telegram group admin.
+// cmdTag is restricted to the main owner or a Telegram group admin.
 // It mentions only members observed by this running bot instance.
-func (a *App) cmdTagAll(m *telegram.Message) {
+func (a *App) cmdTag(m *telegram.Message) {
 	if m == nil || m.From == nil || (m.Chat.Type != "group" && m.Chat.Type != "supergroup") {
 		if m != nil {
-			_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Use /tagall inside a group.", nil)
+			_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ Use /tag inside a group.", nil)
 		}
 		return
 	}
@@ -41,7 +41,7 @@ func (a *App) cmdTagAll(m *telegram.Message) {
 		allowed = err == nil && ok
 	}
 	if !allowed {
-		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Only group admins can use /tagall.", nil)
+		_, _ = a.tg.SendMessage(m.Chat.ID, "🔒 Only group admins can use /tag.", nil)
 		return
 	}
 
@@ -78,7 +78,7 @@ func (a *App) cmdTagAll(m *telegram.Message) {
 			b.WriteByte('\n')
 		}
 		if _, err := a.tg.SendMessage(m.Chat.ID, b.String(), nil); err != nil {
-			a.log.Warn("tagall batch failed", "chat_id", m.Chat.ID, "err", err)
+			a.log.Warn("tag batch failed", "chat_id", m.Chat.ID, "err", err)
 			_, _ = a.tg.SendMessage(m.Chat.ID, "⚠️ I couldn't send the remaining mentions. Please check that I can send messages in this group.", nil)
 			return
 		}
