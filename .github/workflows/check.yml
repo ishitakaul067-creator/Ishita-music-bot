@@ -1,0 +1,38 @@
+name: Tag build check
+
+on:
+  push:
+    branches: [fix/tagall]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Tidy pinned Go modules
+        run: go mod tidy
+
+      - name: Verify modules
+        run: go mod verify
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: CGO_ENABLED=1 go build ./...
+
+      - name: Show module-file changes
+        run: git diff -- go.mod go.sum
+
+      - name: Build Docker image
+        if: hashFiles('Dockerfile') != ''
+        run: docker build .
