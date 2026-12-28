@@ -41,6 +41,8 @@ import (
 	"github.com/ishitakaul07-exe/Ishita-music/internal/ytapi"
 )
 
+const adminUpdatesChatID int64 = -1005741464668
+
 type App struct {
 	tg          *telegram.Client
 	router      *playrouter.Router
@@ -1396,7 +1398,7 @@ func htmlEscape(s string) string {
 // Group mentions and replies are already visible in their source group; they
 // must not be copied into owner DMs or routed away from the group.
 func (a *App) notifyOwner(m *telegram.Message) {
-	if m == nil || m.From == nil || m.Chat.Type != "private" || len(a.ownerIDs) == 0 {
+	if m == nil || m.From == nil || m.Chat.Type != "private" {
 		return
 	}
 	if m.From.IsBot || a.isMainOwner(m.From.ID) {
@@ -1426,24 +1428,14 @@ func (a *App) notifyOwner(m *telegram.Message) {
 	b.WriteString(htmlEscape(content))
 	b.WriteString("</blockquote>")
 
-	destinations := a.ownerIDs
-	if raw := strings.TrimSpace(os.Getenv("OWNER_INBOX_CHAT_ID")); raw != "" {
-		chatID, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || chatID >= 0 {
-			a.log.Warn("OWNER_INBOX_CHAT_ID must be a negative Telegram group ID", "value", raw)
-		} else {
-			destinations = map[int64]bool{chatID: true}
-		}
+	destinationID := adminUpdatesChatID
+	if _, err := a.tg.SendMessage(destinationID, b.String(), nil); err != nil {
+		a.log.Warn("private-message notification failed", "destination_id", destinationID, "err", err)
+		return
 	}
-	for destinationID := range destinations {
-		if _, err := a.tg.SendMessage(destinationID, b.String(), nil); err != nil {
-			a.log.Warn("private-message notification failed", "destination_id", destinationID, "err", err)
-			continue
-		}
-		if m.MessageID != 0 {
-			if _, err := a.tg.CopyMessageWithResult(destinationID, m.Chat.ID, m.MessageID); err != nil {
-				a.log.Warn("private-message copy failed", "destination_id", destinationID, "message_id", m.MessageID, "err", err)
-			}
+	if m.MessageID != 0 {
+		if _, err := a.tg.CopyMessageWithResult(destinationID, m.Chat.ID, m.MessageID); err != nil {
+			a.log.Warn("private-message copy failed", "destination_id", destinationID, "message_id", m.MessageID, "err", err)
 		}
 	}
 }
