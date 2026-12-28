@@ -75,6 +75,11 @@ type App struct {
 	adminMu    sync.Mutex
 	adminCache map[string]adminVerdict
 
+	// groupMembers contains only members observed through group messages
+	// and Telegram's new_chat_members updates during this process lifetime.
+	memberMu sync.RWMutex
+	groupMembers map[int64]map[int64]telegram.User
+
 	amcmdMu       sync.Mutex
 	amcmdUnlocked map[int64]time.Time
 
@@ -358,6 +363,9 @@ func (a *App) processUpdate(u telegram.Update) {
 		// Run persistence in the background so commands remain responsive.
 		msg := u.Message
 		if msg.From != nil && !msg.From.IsBot {
+			if msg.Chat.Type == "group" || msg.Chat.Type == "supergroup" {
+				a.rememberGroupMember(msg.Chat.ID, *msg.From)
+			}
 			go func() {
 				if a.db != nil {
 					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -377,7 +385,14 @@ func (a *App) processUpdate(u telegram.Update) {
 			}()
 		}
 
-		if len(u.Message.NewChatMembers) > 0 && !a.isClone { a.handleWelcomeNewMembers(u.Message) }
+		if len(u.Message.NewChatMembers) > 0 {
+			if u.Message.Chat.Type == "group" || u.Message.Chat.Type == "supergroup" {
+				for _, member := range u.Message.NewChatMembers {
+					if !member.IsBot { a.rememberGroupMember(u.Message.Chat.ID, member) }
+				}
+			}
+			if !a.isClone { a.handleWelcomeNewMembers(u.Message) }
+		}
 		a.handleMessage(u.Message)
 
 	case u.ChatJoinRequest != nil:
@@ -555,6 +570,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		if a.requireControlAdminCmd(m) {
 			a.cmdResume(m.Chat.ID, actorOf(m.From))
 		}
+	case "/tagall":
+		a.cmdTagAll(m)
 	case "/queue":
 		a.cmdQueue(m.Chat.ID)
 	case "/clear":
