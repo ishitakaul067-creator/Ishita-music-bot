@@ -570,8 +570,8 @@ func (a *App) handleMessage(m *telegram.Message) {
 		if a.requireControlAdminCmd(m) {
 			a.cmdResume(m.Chat.ID, actorOf(m.From))
 		}
-	case "/tagall":
-		a.cmdTagAll(m)
+	case "/tag":
+		a.cmdTag(m)
 	case "/queue":
 		a.cmdQueue(m.Chat.ID)
 	case "/clear":
