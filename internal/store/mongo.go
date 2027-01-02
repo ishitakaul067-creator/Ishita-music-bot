@@ -325,7 +325,10 @@ func (s *Store) ListBroadcastChats(ctx context.Context) ([]int64, error) {
 
 	for cur.Next(ctx) {
 		id, ok := decodeChatID(cur.Current.Lookup("chat_id"))
-		if !ok || seen[id] {
+		// Telegram group and supergroup IDs are negative. Private user
+		// chat IDs are positive and must not be included in group broadcasts.
+		// Filter after decoding so legacy string/int32/int64 IDs behave alike.
+		if !ok || id >= 0 || seen[id] {
 			continue
 		}
 		seen[id] = true
