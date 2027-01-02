@@ -34,6 +34,10 @@ type broadcastState struct {
 	campaignID string
 	pinAfter   bool
 	pinFailed  int
+	blocked int
+	unavailable int
+	noPermission int
+	otherFailed int
 }
 
 func newBroadcastState() *broadcastState {
@@ -162,10 +166,31 @@ func (a *App) cmdBroadcastMode(m *telegram.Message, args string, pinAfter bool) 
 	b.campaignID = campaignID
 	b.pinAfter = pinAfter
 	b.pinFailed = 0
+	b.blocked = 0
+	b.unavailable = 0
+	b.noPermission = 0
+	b.otherFailed = 0
 	b.mu.Unlock()
 
 	go a.broadcastWorker()
 	_, _ = a.tg.SendMessage(m.Chat.ID, fmt.Sprintf("📣 Broadcast started — %d chats queued.", len(chatIDs)), nil)
+}
+
+// classifyBroadcastFailure groups Telegram Bot API failures for the owner report.
+// It does not bypass Telegram privacy or membership restrictions.
+func classifyBroadcastFailure(err error) string {
+	if err == nil { return "other" }
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "bot was blocked by the user"), strings.Contains(msg, "user is deactivated"), strings.Contains(msg, "bot can't initiate conversation"):
+		return "blocked"
+	case strings.Contains(msg, "chat not found"), strings.Contains(msg, "bot was kicked"), strings.Contains(msg, "kicked from the group chat"), strings.Contains(msg, "group chat was upgraded"):
+		return "unavailable"
+	case strings.Contains(msg, "not enough rights"), strings.Contains(msg, "have no rights"), strings.Contains(msg, "chat_write_forbidden"), strings.Contains(msg, "forbidden: bot is not a member"):
+		return "no_permission"
+	default:
+		return "other"
+	}
 }
 
 func (a *App) broadcastWorker() {
@@ -232,8 +257,15 @@ func (a *App) broadcastWorker() {
 
 		b.mu.Lock()
         if err != nil || sentMessage == nil {
-	    b.failed++
-	    a.log.Warn("broadcast delivery failed", "chat_id", chatID, "err", err)
+			b.failed++
+			reason := classifyBroadcastFailure(err)
+			switch reason {
+			case "blocked": b.blocked++
+			case "unavailable": b.unavailable++
+			case "no_permission": b.noPermission++
+			default: b.otherFailed++
+			}
+			a.log.Warn("broadcast delivery failed", "chat_id", chatID, "reason", reason, "err", err)
         } else {
 	    b.sent++
         }
@@ -267,6 +299,10 @@ done:
 	total := b.total
 	failed := b.failed
 	pinFailed := b.pinFailed
+	blocked := b.blocked
+	unavailable := b.unavailable
+	noPermission := b.noPermission
+	otherFailed := b.otherFailed
 	startedBy := b.startedBy
 	b.mu.Unlock()
 
@@ -277,8 +313,8 @@ done:
 	}
 
 	_, _ = a.tg.SendMessage(startedBy, fmt.Sprintf(
-		"✅ Broadcast finished.\nSent: %d/%d\nFailed: %d\nPin failed: %d",
-		sent, total, failed, pinFailed,
+		"✅ Broadcast finished.\nSent: %d/%d\nFailed: %d\n🚫 Bot blocked: %d\n🔎 Chat unavailable: %d\n🔒 No permission: %d\n⚠️ Other errors: %d\n📌 Pin failed: %d",
+		sent, total, failed, blocked, unavailable, noPermission, otherFailed, pinFailed,
 	), nil)
 }
 
