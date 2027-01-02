@@ -312,6 +312,8 @@ func (s *Store) RegisterBroadcastChat(ctx context.Context, chatID int64, kind st
 }
 
 func (s *Store) ListBroadcastChats(ctx context.Context) ([]int64, error) {
+	// Include every registered chat (groups and private chats). Older
+	// versions filtered out positive IDs, which are Telegram private-user chats.
 	cur, err := s.broadcastChats.Find(ctx, bson.M{},
 		options.Find().SetProjection(bson.M{"chat_id": 1}),
 	)
@@ -320,21 +322,41 @@ func (s *Store) ListBroadcastChats(ctx context.Context) ([]int64, error) {
 	}
 	defer cur.Close(ctx)
 
-	var out []int64
+	out := make([]int64, 0)
 	seen := make(map[int64]bool)
-
 	for cur.Next(ctx) {
 		id, ok := decodeChatID(cur.Current.Lookup("chat_id"))
-		// Telegram group and supergroup IDs are negative. Private user
-		// chat IDs are positive and must not be included in group broadcasts.
-		// Filter after decoding so legacy string/int32/int64 IDs behave alike.
-		if !ok || id >= 0 || seen[id] {
+		if !ok || id == 0 || seen[id] {
 			continue
 		}
 		seen[id] = true
 		out = append(out, id)
 	}
-	return out, cur.Err()
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+
+	// Also include all known private users, including users saved by /start
+	// even if an older build did not register them in the broadcast collection.
+	users, err := s.knownUsers.Find(ctx, bson.M{},
+		options.Find().SetProjection(bson.M{"user_id": 1}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer users.Close(ctx)
+	for users.Next(ctx) {
+		id, ok := decodeChatID(users.Current.Lookup("user_id"))
+		if !ok || id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if err := users.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func decodeChatID(v bson.RawValue) (int64, bool) {
