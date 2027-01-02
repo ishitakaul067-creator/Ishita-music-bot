@@ -338,8 +338,11 @@ func (s *Store) ListBroadcastChats(ctx context.Context) ([]int64, error) {
 
 	// Also include all known private users, including users saved by /start
 	// even if an older build did not register them in the broadcast collection.
+	// known_users is also updated for messages inside groups. Only add a
+	// user as a private broadcast recipient when their recorded chat_id is
+	// their own user_id (a private chat); group-member IDs are not DM targets.
 	users, err := s.knownUsers.Find(ctx, bson.M{},
-		options.Find().SetProjection(bson.M{"user_id": 1}),
+		options.Find().SetProjection(bson.M{"user_id": 1, "chat_id": 1}),
 	)
 	if err != nil {
 		return nil, err
@@ -347,7 +350,8 @@ func (s *Store) ListBroadcastChats(ctx context.Context) ([]int64, error) {
 	defer users.Close(ctx)
 	for users.Next(ctx) {
 		id, ok := decodeChatID(users.Current.Lookup("user_id"))
-		if !ok || id <= 0 || seen[id] {
+		chatID, chatOK := decodeChatID(users.Current.Lookup("chat_id"))
+		if !ok || !chatOK || id <= 0 || chatID != id || seen[id] {
 			continue
 		}
 		seen[id] = true
